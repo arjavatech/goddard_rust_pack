@@ -5,7 +5,7 @@ use crate::dao::school_dao::SchoolDao;
 use crate::dao::survey_dao::SurveyDao;
 use crate::error::{ApiResult, AppError};
 use crate::middleware::auth::AuthContext;
-use crate::models::admin_permission::MANAGE_SURVEYS;
+use crate::models::admin_permission::{MANAGE_SURVEYS, STUDENT_SURVEYS, EMPLOYEE_SURVEYS};
 use crate::models::schema::UserRole;
 use crate::models::school::SchoolFeature;
 use crate::models::survey::*;
@@ -29,7 +29,7 @@ impl SurveyService {
     ) -> ApiResult<SurveyDetail> {
         if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
             self.schools.ensure_feature_enabled(auth.school_id, SchoolFeature::Survey).await?;
-            self.admin_permissions.ensure_permission(auth, MANAGE_SURVEYS).await?;
+            self.admin_permissions.ensure_any_permission(auth, &[MANAGE_SURVEYS, STUDENT_SURVEYS, EMPLOYEE_SURVEYS]).await?;
         }
         if req.title.trim().is_empty() {
             return Err(AppError::Validation("Survey title cannot be empty".to_string()));
@@ -67,7 +67,7 @@ impl SurveyService {
         let q = SurveyListQuery { school_id: auth.school_id, ..query };
         if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
             self.schools.ensure_feature_enabled(auth.school_id, SchoolFeature::Survey).await?;
-            self.admin_permissions.ensure_permission(auth, MANAGE_SURVEYS).await?;
+            self.admin_permissions.ensure_any_permission(auth, &[MANAGE_SURVEYS, STUDENT_SURVEYS, EMPLOYEE_SURVEYS]).await?;
         }
         self.dao.list_surveys(&q).await
     }

@@ -31,6 +31,34 @@ impl AdminPermissionDao {
         })
     }
 
+    /// SuperAdmin always passes; Admin must have at least one of the given permissions.
+    pub async fn ensure_any_permission(&self, auth: &AuthContext, permissions: &[&str]) -> ApiResult<()> {
+        if matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+            return Ok(());
+        }
+        if permissions.is_empty() {
+            return Err(AppError::Authorization("You don't have permission to access this feature".to_string()));
+        }
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT permissions FROM users WHERE id = $1 AND (is_active = true OR is_active IS NULL)",
+            &[&auth.user_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let Some(row) = row else {
+            return Err(AppError::Authorization("You don't have permission to access this feature".to_string()));
+        };
+        let user_perms: serde_json::Value = row.get("permissions");
+        if let serde_json::Value::Array(arr) = user_perms {
+            for perm in permissions {
+                if arr.iter().any(|v| v.as_str() == Some(perm)) {
+                    return Ok(());
+                }
+            }
+        }
+        Err(AppError::Authorization("You don't have permission to access this feature".to_string()))
+    }
+
     pub async fn set_permissions(&self, user_id: Uuid, permissions: Vec<String>) -> ApiResult<()> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(e.to_string()))?;

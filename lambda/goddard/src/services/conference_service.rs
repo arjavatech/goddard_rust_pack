@@ -7,7 +7,7 @@ use crate::dao::conference_dao::ConferenceDao;
 use crate::dao::school_dao::SchoolDao;
 use crate::error::{ApiResult, AppError};
 use crate::middleware::auth::AuthContext;
-use crate::models::admin_permission::MANAGE_CONFERENCES;
+use crate::models::admin_permission::{MANAGE_CONFERENCES, STUDENT_CONFERENCES};
 use crate::models::conference::*;
 use crate::models::schema::UserRole;
 use crate::models::school::SchoolFeature;
@@ -43,7 +43,7 @@ impl ConferenceService {
     ) -> ApiResult<ConferenceListItem> {
         if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
             self.schools.ensure_feature_enabled(auth.school_id, SchoolFeature::Conference).await?;
-            self.admin_permissions.ensure_permission(auth, MANAGE_CONFERENCES).await?;
+            self.admin_permissions.ensure_any_permission(auth, &[MANAGE_CONFERENCES, STUDENT_CONFERENCES]).await?;
         }
         req.school_id = auth.school_id;
 
@@ -128,7 +128,7 @@ impl ConferenceService {
         let sid = if matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) { school_id } else { auth.school_id };
         if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
             self.schools.ensure_feature_enabled(sid, SchoolFeature::Conference).await?;
-            self.admin_permissions.ensure_permission(auth, MANAGE_CONFERENCES).await?;
+            self.admin_permissions.ensure_any_permission(auth, &[MANAGE_CONFERENCES, STUDENT_CONFERENCES]).await?;
         }
         self.dao.list_conferences(sid).await
     }

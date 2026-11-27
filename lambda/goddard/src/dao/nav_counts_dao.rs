@@ -77,7 +77,7 @@ impl NavCountsDao {
                  AND dra.status = 'submitted' AND u.is_active = true)               AS employee_docs_review,
               (SELECT COUNT(*) FROM surveys
                WHERE school_id = $1 AND status = 'published' AND is_template = false
-                 AND audience IN ('all_staff', 'everyone')
+                 AND audience IN ('all_staff', 'everyone', 'admins')
                  AND is_anonymous = false
                  AND (expires_at IS NULL OR expires_at > school_local_now($1))
                  AND (SELECT created_at FROM users WHERE id = $2) <= published_at
@@ -88,7 +88,15 @@ impl NavCountsDao {
               (SELECT CASE WHEN (SELECT offer_letter_enabled FROM schools WHERE id = $1)
                 THEN (SELECT COUNT(*) FROM offer_letters
                       WHERE school_id = $1 AND status = 'employee_signed' AND is_current = true)
-                ELSE NULL END)                                                       AS offer_letters_review
+                ELSE NULL END)                                                       AS offer_letters_review,
+              (SELECT COUNT(*) FROM surveys
+               WHERE school_id = $1 AND status = 'published' AND is_template = false
+                 AND audience IN ('parents', 'classroom')
+                 AND (expires_at IS NULL OR expires_at > school_local_now($1)))      AS parent_surveys_active,
+              (SELECT COUNT(*) FROM surveys
+               WHERE school_id = $1 AND status = 'published' AND is_template = false
+                 AND audience IN ('employees', 'admins', 'all_staff')
+                 AND (expires_at IS NULL OR expires_at > school_local_now($1)))      AS employee_surveys_active
             "#,
             &[&school_id, &user_id],
         ).await.map_err(|e: tokio_postgres::Error| AppError::Database(e.to_string()))?;
@@ -102,8 +110,10 @@ impl NavCountsDao {
             student_docs_review:   row.get::<_, i64>(5),
             employee_docs_due:     row.get::<_, i64>(6),
             employee_docs_review:  row.get::<_, i64>(7),
-            surveys_pending:       row.get::<_, i64>(8),
-            offer_letters_review:  row.get::<_, Option<i64>>(9),
+            surveys_pending:        row.get::<_, i64>(8),
+            offer_letters_review:   row.get::<_, Option<i64>>(9),
+            parent_surveys_active:  row.get::<_, i64>(10),
+            employee_surveys_active: row.get::<_, i64>(11),
         })
     }
 

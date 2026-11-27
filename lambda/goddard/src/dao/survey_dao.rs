@@ -345,7 +345,7 @@ impl SurveyDao {
                     )))"#
             }
             UserRole::Teacher => "s.audience IN ('employees', 'all_staff', 'everyone')",
-            UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => "s.audience IN ('all_staff', 'everyone')",
+            UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => "s.audience IN ('all_staff', 'everyone', 'admins')",
         };
 
         let sql = format!(
@@ -751,6 +751,17 @@ impl SurveyDao {
                          SELECT COUNT(DISTINCT u.id) FROM users u \
                          WHERE u.school_id = $1 AND u.role IN ('Parent','primary-parent','secondary-parent') AND u.is_active = true\
                      )",
+                    &[&school_id],
+                ).await.map_err(|e| AppError::Database(e.to_string()))?;
+                row.get(0)
+            }
+            "admins" => {
+                let row = client.query_one(
+                    "SELECT COUNT(DISTINCT u.id)::bigint \
+                     FROM users u \
+                     WHERE u.school_id = $1 \
+                       AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                       AND (u.is_active = true OR u.is_active IS NULL)",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 row.get(0)

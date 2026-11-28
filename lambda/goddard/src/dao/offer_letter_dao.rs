@@ -45,6 +45,7 @@ impl OfferLetterDao {
             employee_submitted_at: row.try_get("employee_submitted_at").unwrap_or(None),
             is_manually_uploaded: row.try_get("is_manually_uploaded").unwrap_or(false),
             manually_uploaded_pdf_url: row.try_get("manually_uploaded_pdf_url").unwrap_or(None),
+            role: row.try_get("role").unwrap_or_else(|_| "employee".to_string()),
         }
     }
 
@@ -69,8 +70,15 @@ impl OfferLetterDao {
         ).await;
 
         let row = client.query_one(
-            "INSERT INTO offer_letters (school_id, employee_id, first_name, last_name, email, phone, fillout_form_id, custom_fields, status, is_current, created_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'draft', TRUE, NOW())
+            "INSERT INTO offer_letters (school_id, employee_id, first_name, last_name, email, phone,
+                                       fillout_form_id, custom_fields, role, status, is_current, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+               COALESCE(
+                 (SELECT CASE WHEN u.role IN ('Admin', 'SuperAdmin', 'Owner') THEN 'admin' ELSE 'employee' END
+                  FROM employees e JOIN users u ON u.id = e.user_id WHERE e.id = $2 LIMIT 1),
+                 'employee'
+               ),
+               'draft', TRUE, NOW())
              RETURNING *",
             &[&school_id, &employee_id, &first_name, &last_name, &email, &phone,
               &fillout_form_id, &custom_fields],

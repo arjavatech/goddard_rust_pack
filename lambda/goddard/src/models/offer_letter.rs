@@ -32,6 +32,7 @@ pub struct OfferLetter {
     pub employee_submitted_at: Option<NaiveDateTime>,
     pub is_manually_uploaded: bool,
     pub manually_uploaded_pdf_url: Option<String>,
+    pub role: String,
 }
 
 #[derive(Debug, Deserialize)]

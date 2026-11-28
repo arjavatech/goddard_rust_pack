@@ -8,11 +8,12 @@ use crate::{
     models::employee::UpdateEmployeeRequest,
     models::notification::{notification_type, CreateNotification},
     models::offer_letter::{
-        AdminReviewRequest, CreateOfferLetterRequest, OfferLetter, OfferLetterWebhookPayload,
-        UpdateOfferLetterRequest,
+        AdminReviewRequest, CreateOfferLetterRequest, OfferLetter,
+        OfferLetterManualUploadCompleteRequest, OfferLetterManualUploadIntentRequest,
+        OfferLetterManualUploadIntentResponse, OfferLetterWebhookPayload, UpdateOfferLetterRequest,
     },
     models::school::SchoolFeature,
-    services::{EmailService, NotificationService},
+    services::{EmailService, NotificationService, UploadService},
 };
 
 pub struct OfferLetterService {
@@ -22,6 +23,7 @@ pub struct OfferLetterService {
     school_dao: SchoolDao,
     email_service: Arc<EmailService>,
     notification_service: Arc<NotificationService>,
+    upload_service: Arc<UploadService>,
 }
 
 impl OfferLetterService {
@@ -32,6 +34,7 @@ impl OfferLetterService {
         school_dao: SchoolDao,
         email_service: Arc<EmailService>,
         notification_service: Arc<NotificationService>,
+        upload_service: Arc<UploadService>,
     ) -> Self {
         Self {
             offer_letter_dao,
@@ -40,6 +43,7 @@ impl OfferLetterService {
             school_dao,
             email_service,
             notification_service,
+            upload_service,
         }
     }
 
@@ -167,7 +171,7 @@ impl OfferLetterService {
                 Uuid::nil()
             });
 
-        let invite_link = format!(
+        let account_setup_url = format!(
             "{}/enrollments/activate/{}",
             Self::api_base_url(),
             invite_token
@@ -186,7 +190,8 @@ impl OfferLetterService {
                 &offer.last_name,
                 &school_name,
                 "Employee",
-                &invite_link,
+                &prefill_url,
+                &account_setup_url,
             ).await.map_err(|e| {
                 tracing::warn!("Failed to send offer letter email to {}: {}", offer.email, e);
             });
@@ -219,7 +224,6 @@ impl OfferLetterService {
         let school_name = self.school_dao.get_school_name(&school_id).await
             .map_err(|_| AppError::NotFound("School not found".to_string()))?;
 
-        let login_url = Self::app_url();
         let prefill_url = build_prefill_url(&offer, Uuid::nil());
 
         let updated_offer = self.offer_letter_dao.set_reopened(employee_id, school_id, &prefill_url).await?;
@@ -230,7 +234,7 @@ impl OfferLetterService {
             &offer.first_name,
             &offer.last_name,
             &school_name,
-            &login_url,
+            &prefill_url,
         ).await;
 
         if let Ok(Some(emp)) = self.employee_dao.get_employee_by_id(offer.employee_id, offer.school_id).await {
@@ -360,6 +364,64 @@ impl OfferLetterService {
     pub async fn get_offer_letter(&self, employee_id: Uuid, school_id: Uuid) -> ApiResult<OfferLetter> {
         self.offer_letter_dao.get_by_employee_id(employee_id, school_id).await?
             .ok_or_else(|| AppError::NotFound("Offer letter not found".to_string()))
+    }
+
+    // ─── Manual PDF Upload ────────────────────────────────────────────────────
+
+    pub async fn create_manual_pdf_upload_intent(
+        &self,
+        employee_id: Uuid,
+        req: OfferLetterManualUploadIntentRequest,
+    ) -> ApiResult<OfferLetterManualUploadIntentResponse> {
+        if req.content_type != "application/pdf" {
+            return Err(AppError::Validation("Only PDF files are allowed".to_string()));
+        }
+        if req.file_size_bytes > 10 * 1024 * 1024 {
+            return Err(AppError::Validation("File size exceeds 10 MB limit".to_string()));
+        }
+
+        let storage_key = format!(
+            "private/schools/{}/offer-letters/{}/{}.pdf",
+            req.school_id,
+            employee_id,
+            Uuid::new_v4()
+        );
+
+        let upload_url = self.upload_service
+            .create_document_upload_url(&storage_key, &req.content_type, req.file_size_bytes)
+            .await?;
+
+        Ok(OfferLetterManualUploadIntentResponse {
+            storage_key,
+            upload_url,
+            expires_in_seconds: 300,
+        })
+    }
+
+    pub async fn complete_manual_pdf_upload(
+        &self,
+        employee_id: Uuid,
+        req: OfferLetterManualUploadCompleteRequest,
+    ) -> ApiResult<OfferLetter> {
+        self.upload_service
+            .verify_document_object(&req.storage_key, "application/pdf", req.file_size_bytes)
+            .await?;
+
+        self.offer_letter_dao.set_manually_uploaded(employee_id, req.school_id, &req.storage_key).await
+    }
+
+    pub async fn get_manual_pdf_access_url(
+        &self,
+        employee_id: Uuid,
+        school_id: Uuid,
+    ) -> ApiResult<String> {
+        let offer = self.offer_letter_dao.get_by_employee_id(employee_id, school_id).await?
+            .ok_or_else(|| AppError::NotFound("Offer letter not found".to_string()))?;
+
+        let key = offer.manually_uploaded_pdf_url
+            .ok_or_else(|| AppError::NotFound("No manually uploaded PDF for this offer letter".to_string()))?;
+
+        self.upload_service.create_document_access_url(&key, false, None).await
     }
 
     // ─── List ─────────────────────────────────────────────────────────────────

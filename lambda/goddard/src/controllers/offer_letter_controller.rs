@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Extension, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     Json,
@@ -9,10 +9,10 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::error::error_types::AppError;
-use crate::middleware::auth::AuthContext;
+use crate::middleware::auth::{check_permission_school_access, AuthContext};
 use crate::models::offer_letter::{
-    AdminReviewRequest, CreateOfferLetterRequest, OfferLetterWebhookPayload,
-    UpdateOfferLetterRequest,
+    AdminReviewRequest, CreateOfferLetterRequest, OfferLetterManualUploadCompleteRequest,
+    OfferLetterManualUploadIntentRequest, OfferLetterWebhookPayload, UpdateOfferLetterRequest,
 };
 use crate::services::offer_letter_service::OfferLetterService;
 
@@ -143,4 +143,39 @@ pub async fn offer_letter_webhook(
 
     let offer = svc.handle_fillout_webhook(payload).await?;
     Ok((StatusCode::OK, Json(offer)))
+}
+
+// ─── Manual PDF upload ────────────────────────────────────────────────────────
+
+pub async fn offer_letter_manual_upload_intent(
+    State(svc): State<Arc<OfferLetterService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(employee_id): Path<Uuid>,
+    Json(body): Json<OfferLetterManualUploadIntentRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_school_access(&auth, &body.school_id)?;
+    let resp = svc.create_manual_pdf_upload_intent(employee_id, body).await?;
+    Ok((StatusCode::OK, Json(resp)))
+}
+
+pub async fn offer_letter_manual_upload_complete(
+    State(svc): State<Arc<OfferLetterService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(employee_id): Path<Uuid>,
+    Json(body): Json<OfferLetterManualUploadCompleteRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_school_access(&auth, &body.school_id)?;
+    let offer = svc.complete_manual_pdf_upload(employee_id, body).await?;
+    Ok((StatusCode::OK, Json(offer)))
+}
+
+pub async fn offer_letter_manual_pdf_url(
+    State(svc): State<Arc<OfferLetterService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(employee_id): Path<Uuid>,
+    Query(params): Query<SchoolIdQuery>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_school_access(&auth, &params.school_id)?;
+    let url = svc.get_manual_pdf_access_url(employee_id, params.school_id).await?;
+    Ok((StatusCode::OK, Json(serde_json::json!({ "url": url }))))
 }

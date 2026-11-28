@@ -1,4 +1,4 @@
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -30,6 +30,8 @@ pub struct OfferLetter {
     pub updated_at: Option<NaiveDateTime>,
     pub is_current: bool,
     pub employee_submitted_at: Option<NaiveDateTime>,
+    pub is_manually_uploaded: bool,
+    pub manually_uploaded_pdf_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,6 +56,50 @@ pub struct UpdateOfferLetterRequest {
 pub struct AdminReviewRequest {
     pub approved: bool,
     pub rejection_reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OfferLetterManualUploadIntentRequest {
+    pub school_id: Uuid,
+    pub content_type: String,
+    pub file_size_bytes: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OfferLetterManualUploadIntentResponse {
+    pub storage_key: String,
+    pub upload_url: String,
+    pub expires_in_seconds: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OfferLetterManualUploadCompleteRequest {
+    pub school_id: Uuid,
+    pub storage_key: String,
+    pub file_size_bytes: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OfferLetterInviteRequest {
+    pub school_id: Uuid,
+    pub role: String,
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub phone: Option<String>,
+    pub employee_type: Option<String>,
+    pub joined_on: Option<NaiveDate>,
+    pub permissions: Option<Vec<String>>,
+    pub custom_fields: Option<Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OfferLetterInviteResponse {
+    pub employee_id: Uuid,
+    pub user_id: Uuid,
+    pub offer_letter_id: Uuid,
+    pub offer_sent: bool,
+    pub message: String,
 }
 
 #[derive(Debug, Deserialize)]

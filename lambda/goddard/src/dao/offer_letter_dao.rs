@@ -43,6 +43,8 @@ impl OfferLetterDao {
             updated_at: row.get("updated_at"),
             is_current: row.try_get("is_current").unwrap_or(true),
             employee_submitted_at: row.try_get("employee_submitted_at").unwrap_or(None),
+            is_manually_uploaded: row.try_get("is_manually_uploaded").unwrap_or(false),
+            manually_uploaded_pdf_url: row.try_get("manually_uploaded_pdf_url").unwrap_or(None),
         }
     }
 
@@ -286,5 +288,47 @@ impl OfferLetterDao {
         ).await.map_err(|e| AppError::Database(format!("Failed to list offer letters: {}", e)))?;
 
         Ok(rows.iter().map(|r| Self::row_to_offer_letter(r)).collect())
+    }
+
+    pub async fn set_manually_uploaded(
+        &self,
+        employee_id: Uuid,
+        school_id: Uuid,
+        pdf_url: &str,
+    ) -> ApiResult<OfferLetter> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+
+        // Try to update existing current offer letter
+        let row = client.query_opt(
+            r#"UPDATE offer_letters
+               SET is_manually_uploaded = TRUE,
+                   manually_uploaded_pdf_url = $3,
+                   status = 'approved',
+                   updated_at = NOW()
+               WHERE employee_id = $1 AND school_id = $2 AND is_current = TRUE
+               RETURNING *"#,
+            &[&employee_id, &school_id, &pdf_url],
+        ).await.map_err(|e| AppError::Database(format!("Failed to update offer letter: {}", e)))?;
+
+        if let Some(r) = row {
+            return Ok(Self::row_to_offer_letter(&r));
+        }
+
+        // No existing offer letter — create one marked as manually uploaded
+        let row = client.query_one(
+            r#"INSERT INTO offer_letters
+               (school_id, employee_id, first_name, last_name, email, status,
+                is_current, is_manually_uploaded, manually_uploaded_pdf_url, created_at)
+               SELECT $2, $1, u.first_name, u.last_name, u.email, 'approved',
+                      TRUE, TRUE, $3, NOW()
+               FROM employees e
+               JOIN users u ON e.user_id = u.id
+               WHERE e.id = $1 AND e.school_id = $2
+               RETURNING *"#,
+            &[&employee_id, &school_id, &pdf_url],
+        ).await.map_err(|e| AppError::Database(format!("Failed to create manual offer letter: {}", e)))?;
+
+        Ok(Self::row_to_offer_letter(&row))
     }
 }

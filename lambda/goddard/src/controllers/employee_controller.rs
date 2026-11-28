@@ -29,6 +29,7 @@ use crate::models::employee::{
     UpdateEmployeeFormMetadataRequest, UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
     ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMembersQuery,
 };
+use crate::models::offer_letter::OfferLetterInviteRequest;
 use crate::models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery};
 use crate::services::employee_service::EmployeeService;
 use crate::middleware::auth::check_permission_school_access;
@@ -65,6 +66,14 @@ pub async fn invite_employee(
     Json(payload): Json<EmployeeInviteRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     let resp = svc.invite_employee(payload).await?;
+    Ok((StatusCode::CREATED, Json(resp)))
+}
+
+pub async fn invite_with_offer_letter(
+    State(svc): State<Arc<EmployeeService>>,
+    Json(payload): Json<OfferLetterInviteRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    let resp = svc.invite_with_offer_letter(payload).await?;
     Ok((StatusCode::CREATED, Json(resp)))
 }
 

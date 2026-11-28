@@ -9,7 +9,6 @@ use crate::{
         AuthDao, EmployeeDao, EmployeeFormAssignmentDao, EmployeeFormSubmissionDao,
         EmployeeFormTemplateDao, OfferLetterDao,
     },
-    services::offer_letter_service::build_prefill_url,
     error::{ApiResult, AppError},
     models::document_request::{
         CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
@@ -28,9 +27,10 @@ use crate::{
         ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMember,
     },
     models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery},
-    models::school::SchoolFeature,
     models::notification::{notification_type, CreateNotification},
-    services::{supabase_client::UserMetadata, EmailService, NotificationService, SupabaseClient, TapTimeMappingService, UploadService},
+    models::offer_letter::{OfferLetterInviteRequest, OfferLetterInviteResponse},
+    models::school::SchoolFeature,
+    services::{offer_letter_service::build_prefill_url, supabase_client::UserMetadata, EmailService, NotificationService, SupabaseClient, TapTimeMappingService, UploadService},
 };
 
 pub struct EmployeeService {
@@ -112,123 +112,6 @@ impl EmployeeService {
             .get_school_name(&req.school_id)
             .await
             .map_err(|_| AppError::NotFound("School not found".to_string()))?;
-
-        // If the offer letter feature is enabled, create the employee in pending_offer state
-        // without sending an invite email. The offer letter service will handle the email.
-        let offer_letter_enabled = self.school_dao.get_features(req.school_id).await
-            .map(|f| f.offer_letter_enabled)
-            .unwrap_or(false);
-
-        if offer_letter_enabled {
-            let metadata = UserMetadata::new(
-                Some(req.school_id),
-                Some(req.first_name.clone()),
-                Some(req.last_name.clone()),
-                Some("Employee".to_string()),
-                req.phone.clone(),
-                Some(true),
-            )
-            .with_school_name(school_name.clone());
-
-            let user_id = match self.supabase_client
-                .create_user_only_in_supabase(&req.email, metadata)
-                .await
-            {
-                Ok(id_str) => Uuid::parse_str(&id_str)
-                    .map_err(|_| AppError::Internal("Invalid user ID from Supabase".to_string()))?,
-                Err(AppError::Conflict(_)) => {
-                    if self.employee_dao
-                        .get_employee_by_email_and_school(&req.email, req.school_id)
-                        .await?
-                        .is_some()
-                    {
-                        return Err(AppError::Conflict(format!(
-                            "Employee with email {} already exists in this school", req.email
-                        )));
-                    }
-                    self.auth_dao.get_user_id_by_email(&req.email).await?
-                }
-                Err(e) => return Err(e),
-            };
-
-            let employee = self
-                .employee_dao
-                .create_employee_pending_offer(
-                    user_id,
-                    req.school_id,
-                    req.phone.as_deref(),
-                    req.address.as_deref(),
-                    req.employee_type.as_deref(),
-                    req.joined_on,
-                )
-                .await?;
-
-            self.reconcile_taptime_user(req.school_id, user_id).await;
-            self.auto_assign_default_forms(req.school_id, employee.id, user_id).await;
-
-            // Always create invite token so user_invitations entry exists (required for activation)
-            let invite_token = self.auth_dao
-                .create_invite_token(&req.email, "Employee", req.school_id)
-                .await
-                .unwrap_or(Uuid::nil());
-            let invite_link = format!("{}/enrollments/activate/{}", Self::api_base_url(), invite_token);
-
-            // Create offer letter
-            let school = self.school_dao.get_school_by_id(&req.school_id).await?
-                .ok_or_else(|| AppError::NotFound("School not found".to_string()))?;
-            let fillout_form_id = school.offer_letter_fillout_form_id;
-
-            let offer = self.offer_letter_dao.create(
-                req.school_id,
-                employee.id,
-                &req.first_name,
-                &req.last_name,
-                &req.email,
-                req.phone.as_deref(),
-                fillout_form_id.as_deref(),
-                req.custom_fields.as_ref(),
-            ).await?;
-            self.employee_dao.set_offer_status(employee.id, req.school_id, "draft").await?;
-
-            // Send if form URL configured
-            let offer_letter_sent = if fillout_form_id.is_some() {
-                let prefill_url = build_prefill_url(&offer, invite_token);
-                self.offer_letter_dao.set_sent(employee.id, req.school_id, &prefill_url).await?;
-                self.employee_dao.set_offer_status(employee.id, req.school_id, "offer_sent").await?;
-                if invite_token != Uuid::nil() {
-                    let _ = self.email_service.send_offer_letter_email(
-                        &req.email, &req.first_name, &req.last_name, &school_name, "Employee", &invite_link,
-                    ).await;
-                }
-                let body = format!("Your offer letter from {} is ready to review and sign.", school_name);
-                self.notification_service.notify_user(user_id, CreateNotification {
-                    school_id: req.school_id,
-                    notification_type: notification_type::OFFER_LETTER_SENT.to_string(),
-                    title: "Your Offer Letter is Ready".to_string(),
-                    body,
-                    related_entity_id: Some(offer.id),
-                    related_entity_type: Some("offer_letter".to_string()),
-                    action_url: Some("/employee/offer-letter".to_string()),
-                }).await;
-                true
-            } else {
-                false
-            };
-
-            return Ok(EmployeeInviteResponse {
-                employee_id: employee.id,
-                user_id,
-                invite_id: Uuid::nil(),
-                email_sent: offer_letter_sent,
-                offer_letter_required: Some(true),
-                offer_letter_sent: Some(offer_letter_sent),
-                message: if offer_letter_sent {
-                    "Employee added and offer letter sent.".to_string()
-                } else {
-                    "Employee added. Set a Form URL to send the offer letter.".to_string()
-                },
-            });
-        }
 
         // Create user in Supabase (no email sent at this stage)
         let metadata = UserMetadata::new(
@@ -333,6 +216,138 @@ impl EmployeeService {
                 "Employee invited successfully. Invitation email sent.".to_string()
             } else {
                 "Employee record created. Invitation email could not be sent — please resend manually.".to_string()
+            },
+        })
+    }
+
+    pub async fn invite_with_offer_letter(
+        &self,
+        req: OfferLetterInviteRequest,
+    ) -> ApiResult<OfferLetterInviteResponse> {
+        let role_str = req.role.as_str();
+        if role_str != "employee" && role_str != "admin" {
+            return Err(AppError::Validation("role must be 'employee' or 'admin'".to_string()));
+        }
+
+        if req.email.trim().is_empty() || !req.email.contains('@') {
+            return Err(AppError::Validation("Invalid email address".to_string()));
+        }
+
+        let school_name = self.school_dao.get_school_name(&req.school_id).await
+            .map_err(|_| AppError::NotFound("School not found".to_string()))?;
+
+        let display_role = if role_str == "admin" { "Admin" } else { "Employee" };
+
+        let metadata = UserMetadata::new(
+            Some(req.school_id),
+            Some(req.first_name.clone()),
+            Some(req.last_name.clone()),
+            Some(display_role.to_string()),
+            req.phone.clone(),
+            Some(true),
+        )
+        .with_school_name(school_name.clone());
+
+        let user_id = match self.supabase_client
+            .create_user_only_in_supabase(&req.email, metadata)
+            .await
+        {
+            Ok(id_str) => Uuid::parse_str(&id_str)
+                .map_err(|_| AppError::Internal("Invalid user ID from Supabase".to_string()))?,
+            Err(AppError::Conflict(_)) => {
+                if self.employee_dao
+                    .get_employee_by_email_and_school(&req.email, req.school_id)
+                    .await?
+                    .is_some()
+                {
+                    return Err(AppError::Conflict(format!(
+                        "Employee with email {} already exists in this school", req.email
+                    )));
+                }
+                self.auth_dao.get_user_id_by_email(&req.email).await?
+            }
+            Err(e) => return Err(e),
+        };
+
+        let employee = self.employee_dao
+            .create_employee_pending_offer(
+                user_id,
+                req.school_id,
+                req.phone.as_deref(),
+                None,
+                req.employee_type.as_deref(),
+                req.joined_on,
+            )
+            .await?;
+
+        // For admin role, set permissions
+        if role_str == "admin" {
+            if let Some(perms) = req.permissions.clone() {
+                let _ = self.auth_dao.update_admin_user(user_id, None, None, None, Some(perms)).await;
+            }
+        }
+
+        self.reconcile_taptime_user(req.school_id, user_id).await;
+        self.auto_assign_default_forms(req.school_id, employee.id, user_id).await;
+
+        let invite_token = self.auth_dao
+            .create_invite_token(&req.email, display_role, req.school_id)
+            .await
+            .unwrap_or(Uuid::nil());
+
+        let school = self.school_dao.get_school_by_id(&req.school_id).await?
+            .ok_or_else(|| AppError::NotFound("School not found".to_string()))?;
+        let fillout_form_id = school.offer_letter_fillout_form_id;
+
+        let offer = self.offer_letter_dao.create(
+            req.school_id,
+            employee.id,
+            &req.first_name,
+            &req.last_name,
+            &req.email,
+            req.phone.as_deref(),
+            fillout_form_id.as_deref(),
+            req.custom_fields.as_ref(),
+        ).await?;
+        self.employee_dao.set_offer_status(employee.id, req.school_id, "draft").await?;
+
+        let offer_sent = if fillout_form_id.is_some() && invite_token != Uuid::nil() {
+            let prefill_url = build_prefill_url(&offer, invite_token);
+            let account_setup_url = format!(
+                "{}/enrollments/activate/{}",
+                Self::api_base_url(),
+                invite_token
+            );
+            self.offer_letter_dao.set_sent(employee.id, req.school_id, &prefill_url).await?;
+            self.employee_dao.set_offer_status(employee.id, req.school_id, "offer_sent").await?;
+            let _ = self.email_service.send_offer_letter_email(
+                &req.email, &req.first_name, &req.last_name,
+                &school_name, display_role, &prefill_url, &account_setup_url,
+            ).await;
+            let body = format!("Your offer letter from {} is ready to review and sign.", school_name);
+            self.notification_service.notify_user(user_id, CreateNotification {
+                school_id: req.school_id,
+                notification_type: notification_type::OFFER_LETTER_SENT.to_string(),
+                title: "Your Offer Letter is Ready".to_string(),
+                body,
+                related_entity_id: Some(offer.id),
+                related_entity_type: Some("offer_letter".to_string()),
+                action_url: Some("/employee/offer-letter".to_string()),
+            }).await;
+            true
+        } else {
+            false
+        };
+
+        Ok(OfferLetterInviteResponse {
+            employee_id: employee.id,
+            user_id,
+            offer_letter_id: offer.id,
+            offer_sent,
+            message: if offer_sent {
+                "Offer letter sent successfully.".to_string()
+            } else {
+                "Employee created. Configure a Fillout Form URL to send the offer letter.".to_string()
             },
         })
     }

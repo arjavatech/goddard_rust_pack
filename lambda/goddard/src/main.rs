@@ -55,7 +55,7 @@ use controllers::{
         employee_template_pdf_upload_intent, employee_template_pdf_url, get_current_employee,
         get_employee_by_id, get_employee_form_assignments, get_employee_form_review_queue,
         get_employee_form_templates, get_employee_forms, get_employees, get_my_form_assignments,
-        invite_employee, remove_employee_template_pdf, resend_employee_invite,
+        invite_employee, invite_with_offer_letter, remove_employee_template_pdf, resend_employee_invite,
         review_employee_form_assignment, revoke_employee_form_assignment,
         update_employee_form_metadata, send_bulk_employee_form_reminders, update_employee,
         update_employee_form_template, employee_manual_pdf_upload_intent,
@@ -65,7 +65,9 @@ use controllers::{
     },
     offer_letter_controller::{
         create_offer_letter, get_offer_letter, get_offer_letter_history, list_offer_letters,
-        mark_offer_letter_viewed, offer_letter_webhook, resend_offer_letter, review_offer_letter,
+        mark_offer_letter_viewed, offer_letter_manual_upload_intent,
+        offer_letter_manual_upload_complete, offer_letter_manual_pdf_url,
+        offer_letter_webhook, resend_offer_letter, review_offer_letter,
         send_offer_letter, update_offer_letter,
     },
     enrollment_controller::{
@@ -379,6 +381,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         school_dao.clone(),
         email_service.clone(),
         notification_service.clone(),
+        upload_service.clone(),
     ));
 
     // Initialize tracing
@@ -1186,6 +1189,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .delete(delete_employee_manual_pdf)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
+        .route(
+            "/offer-letters/invite",
+            post(invite_with_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
         .with_state(employee_service)
         // Procurement — Requests & Expenses (single table, single service)
         .route(
@@ -1461,6 +1468,18 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/offer-letters/webhook",
             post(offer_letter_webhook),
+        )
+        .route(
+            "/employees/:employee_id/offer-letter/manual-upload-intent",
+            post(offer_letter_manual_upload_intent).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/employees/:employee_id/offer-letter/manual-upload-complete",
+            post(offer_letter_manual_upload_complete).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/employees/:employee_id/offer-letter/manual-pdf-url",
+            get(offer_letter_manual_pdf_url).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(offer_letter_service)
         .layer(axum_middleware::from_fn(request_id_middleware))

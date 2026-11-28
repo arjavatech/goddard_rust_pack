@@ -596,39 +596,35 @@ pub fn offer_letter_invite_html(
     last_name: &str,
     school_name: &str,
     role: &str,
-    login_url: &str,
+    prefill_url: &str,
+    account_setup_url: &str,
 ) -> String {
     let accent = "#1a5276";
     let headline = format!("Your Offer Letter from {}", html_escape(school_name));
     let preheader = format!(
-        "You've been added as a Goddard {} at {}. Set up your account and sign your offer letter.",
-        role, school_name
+        "Your offer letter from {} is ready to view. Please review it using the link below.",
+        school_name
     );
 
     let body = format!(
         r#"<p>Dear {first_name} {last_name},</p>
-          <p>Congratulations! You have been added as a <strong>Goddard {role}</strong> at <strong>{school}</strong>.
-          An offer letter has been prepared for you to review and sign.</p>
-          <div style="background:#f8f9fa;padding:16px 20px;border-radius:6px;margin:20px 0;">
-            <p style="margin:0 0 10px 0;"><strong>To get started:</strong></p>
-            <ol style="margin:0;padding-left:20px;">
-              <li><strong>Set your password</strong> — click the button below, or sign in with Google using this email address</li>
-              <li><strong>Sign your offer letter</strong> — after logging in, your offer letter will be ready to review and sign</li>
-            </ol>
-          </div>
+          <p>This is your offer letter from <strong>{school}</strong> for the role of <strong>Goddard {role}</strong>.
+          Please use the link below to view it.</p>
           <div style="background:#eaf4fb;padding:16px 20px;border-radius:6px;margin:20px 0;border-left:4px solid #1a5276;">
             <p style="margin:0;font-size:14px;color:#1a5276;"><strong>Important:</strong>
-            Please complete your offer letter at your earliest convenience.</p>
+            Please review and complete your offer letter at your earliest convenience.</p>
           </div>
+          <p style="color:#555;font-size:14px;">After reviewing and signing your offer letter, please use the following link to create your account: <a href="{account_url}" style="color:#1a5276;">{account_url}</a></p>
           <p style="color:#555;font-size:14px;">If you believe you received this in error, please contact
           <strong>{school}</strong> directly.</p>"#,
         first_name = html_escape(first_name),
         last_name = html_escape(last_name),
         role = role,
         school = html_escape(school_name),
+        account_url = html_escape(account_setup_url),
     );
 
-    let cta = cta_button("Set Your Password & Sign Offer Letter", login_url, accent);
+    let cta = cta_button("View Your Offer Letter", prefill_url, accent);
     render_shell(accent, &headline, &preheader, &body, &cta)
 }
 
@@ -636,22 +632,22 @@ pub fn offer_letter_resend_html(
     first_name: &str,
     last_name: &str,
     school_name: &str,
-    login_url: &str,
+    prefill_url: &str,
 ) -> String {
     let accent = "#1a5276";
     let headline = format!("Updated Offer Letter from {}", html_escape(school_name));
     let preheader = format!(
-        "A new offer letter from {} is ready for your review and signature.",
+        "An updated offer letter from {} is ready for your review.",
         school_name
     );
 
     let body = format!(
         r#"<p>Dear {first_name} {last_name},</p>
           <p>An updated offer letter has been prepared for you at <strong>{school}</strong>.
-          Please log in to review and sign the new offer letter at your earliest convenience.</p>
+          Please use the link below to review the new offer letter at your earliest convenience.</p>
           <div style="background:#eaf4fb;padding:16px 20px;border-radius:6px;margin:20px 0;border-left:4px solid #1a5276;">
             <p style="margin:0;font-size:14px;color:#1a5276;"><strong>Important:</strong>
-            The previous version of your offer letter has been replaced. Please sign the new version to proceed.</p>
+            The previous version of your offer letter has been replaced. Please review and complete the new version to proceed.</p>
           </div>
           <p style="color:#555;font-size:14px;">If you believe you received this in error, please contact
           <strong>{school}</strong> directly.</p>"#,
@@ -660,7 +656,7 @@ pub fn offer_letter_resend_html(
         school = html_escape(school_name),
     );
 
-    let cta = cta_button("Go to Login", login_url, accent);
+    let cta = cta_button("View Updated Offer Letter", prefill_url, accent);
     render_shell(accent, &headline, &preheader, &body, &cta)
 }
 

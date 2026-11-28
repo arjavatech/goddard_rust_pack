@@ -493,11 +493,12 @@ impl EmailService {
         last_name: &str,
         school_name: &str,
         role: &str,
-        invite_link: &str,
+        prefill_url: &str,
+        account_setup_url: &str,
     ) -> Result<(), AppError> {
         let subject = format!("Your Offer Letter from {}", school_name);
         let html = email_templates::offer_letter_invite_html(
-            first_name, last_name, school_name, role, invite_link,
+            first_name, last_name, school_name, role, prefill_url, account_setup_url,
         );
         self.dispatch(email, &subject, &html).await
     }
@@ -508,11 +509,11 @@ impl EmailService {
         first_name: &str,
         last_name: &str,
         school_name: &str,
-        login_url: &str,
+        prefill_url: &str,
     ) -> Result<(), AppError> {
         let subject = format!("Updated Offer Letter from {}", school_name);
         let html = email_templates::offer_letter_resend_html(
-            first_name, last_name, school_name, login_url,
+            first_name, last_name, school_name, prefill_url,
         );
         self.dispatch(email, &subject, &html).await
     }

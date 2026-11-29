@@ -524,6 +524,24 @@ impl AuthService {
         }
         self.reconcile_taptime_user(school_uuid, &user_id).await;
 
+        if let Ok(uid) = Uuid::parse_str(&user_id) {
+            if let Ok(Some(emp)) = self.employee_dao.get_employee_by_user_id(uid, school_uuid).await {
+                if let Ok(templates) = self.employee_form_template_dao.get_school_default_templates(school_uuid).await {
+                    if !templates.is_empty() {
+                        let pairs: Vec<(Uuid, bool)> = templates.iter()
+                            .map(|t| (t.id, t.is_required.unwrap_or(false)))
+                            .collect();
+                        if let Err(e) = self.employee_form_assignment_dao
+                            .assign_default_templates_to_employee(school_uuid, emp.id, uid, &pairs)
+                            .await
+                        {
+                            tracing::warn!(%uid, "Failed to auto-assign default forms on admin invite: {}", e);
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(CreateInvitationResponse {
             success: true,
             message,

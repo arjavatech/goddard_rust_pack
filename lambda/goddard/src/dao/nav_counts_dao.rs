@@ -68,13 +68,13 @@ impl NavCountsDao {
                JOIN employees e ON e.id = dra.employee_id
                JOIN users u ON u.id = e.user_id
                WHERE dra.school_id = $1 AND dr.audience = 'employee'
-                 AND dra.status IN ('pending', 'rejected') AND u.is_active = true)  AS employee_docs_due,
+                 AND dra.status IN ('pending', 'rejected') AND e.is_active = true AND u.is_active = true)  AS employee_docs_due,
               (SELECT COUNT(*) FROM document_request_assignments dra
                JOIN document_requests dr ON dr.id = dra.document_request_id
                JOIN employees e ON e.id = dra.employee_id
                JOIN users u ON u.id = e.user_id
                WHERE dra.school_id = $1 AND dr.audience = 'employee'
-                 AND dra.status = 'submitted' AND u.is_active = true)               AS employee_docs_review,
+                 AND dra.status = 'submitted' AND e.is_active = true AND u.is_active = true)               AS employee_docs_review,
               (SELECT COUNT(*) FROM surveys
                WHERE school_id = $1 AND status = 'published' AND is_template = false
                  AND audience IN ('all_staff', 'everyone', 'admins')

@@ -7,7 +7,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use uuid;
+use uuid::Uuid;
 
 #[derive(Debug, Serialize)]
 pub struct AuthVerificationResponse {

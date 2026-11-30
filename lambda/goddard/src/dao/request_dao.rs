@@ -164,9 +164,6 @@ impl RequestDao {
 
         Self::validate_configured_option(row.get("request_categories"), category, "category")?;
         if requires_location {
-            if location.is_none_or(|value| value.trim().is_empty()) {
-                return Err(AppError::Validation("location is required for a school request".to_string()));
-            }
             Self::validate_configured_option(row.get("location"), location, "location")?;
         }
         Ok(())

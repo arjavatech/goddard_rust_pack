@@ -271,6 +271,13 @@ impl OfferLetterDao {
             &[&employee_id, &school_id, &new_status, &reviewer_id, &rejection_reason],
         ).await.map_err(|e| AppError::Database(format!("Failed to record admin review: {}", e)))?;
 
+        if approved {
+            let _ = client.execute(
+                "UPDATE employees SET offer_status = 'approved' WHERE id = $1 AND school_id = $2",
+                &[&employee_id, &school_id],
+            ).await;
+        }
+
         Ok(Self::row_to_offer_letter(&row))
     }
 
@@ -320,6 +327,10 @@ impl OfferLetterDao {
         ).await.map_err(|e| AppError::Database(format!("Failed to update offer letter: {}", e)))?;
 
         if let Some(r) = row {
+            let _ = client.execute(
+                "UPDATE employees SET offer_status = 'approved' WHERE id = $1 AND school_id = $2",
+                &[&employee_id, &school_id],
+            ).await;
             return Ok(Self::row_to_offer_letter(&r));
         }
 
@@ -336,6 +347,11 @@ impl OfferLetterDao {
                RETURNING *"#,
             &[&employee_id, &school_id, &pdf_url],
         ).await.map_err(|e| AppError::Database(format!("Failed to create manual offer letter: {}", e)))?;
+
+        let _ = client.execute(
+            "UPDATE employees SET offer_status = 'approved' WHERE id = $1 AND school_id = $2",
+            &[&employee_id, &school_id],
+        ).await;
 
         Ok(Self::row_to_offer_letter(&row))
     }

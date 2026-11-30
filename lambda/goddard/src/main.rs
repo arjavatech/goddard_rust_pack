@@ -92,7 +92,7 @@ use controllers::{
         register_file, rename_item,
     },
     survey_controller::{
-        close_survey, create_survey, delete_survey, get_public_survey, get_survey,
+        close_survey, create_survey, delete_survey, get_my_response, get_public_survey, get_survey,
         get_survey_report, get_target_count, list_my_surveys, list_surveys, list_templates,
         publish_survey, reopen_survey, submit_anonymous_response, submit_survey_response,
         update_survey,
@@ -1290,6 +1290,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             "/surveys/:id/responses",
             post(submit_survey_response)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/surveys/:id/my-response",
+            get(get_my_response).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
             "/surveys/:id/responses/public",

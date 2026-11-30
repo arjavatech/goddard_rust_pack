@@ -797,4 +797,40 @@ impl SurveyDao {
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }
+
+    pub async fn get_my_response(&self, survey_id: Uuid, user_id: Uuid) -> ApiResult<Option<MyResponseDto>> {
+        let client = self.pool.get().await
+            .map_err(|e: deadpool_postgres::PoolError| AppError::Database(e.to_string()))?;
+        let resp = client.query_opt(
+            "SELECT id, submitted_at FROM survey_responses \
+             WHERE survey_id = $1 AND respondent_id = $2",
+            &[&survey_id, &user_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let (response_id, submitted_at): (Uuid, chrono::DateTime<chrono::Utc>) = match resp {
+            None => return Ok(None),
+            Some(r) => (r.get(0), r.get(1)),
+        };
+        let rows = client.query(
+            "SELECT q.id, q.question_text, q.question_type, q.options, q.sort_order, \
+             a.answer_value, a.answer_values \
+             FROM survey_response_answers a \
+             JOIN survey_questions q ON q.id = a.question_id \
+             WHERE a.response_id = $1 ORDER BY q.sort_order",
+            &[&response_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let answers = rows.iter().map(|r| {
+            let opts: Option<serde_json::Value> = r.get(3);
+            let vals: Option<serde_json::Value> = r.get(6);
+            MyAnswerDto {
+                question_id: r.get(0),
+                question_text: r.get(1),
+                question_type: r.get(2),
+                options: opts.and_then(|v| serde_json::from_value(v).ok()),
+                sort_order: r.get(4),
+                value: r.get(5),
+                values: vals.and_then(|v| serde_json::from_value(v).ok()),
+            }
+        }).collect();
+        Ok(Some(MyResponseDto { survey_id, submitted_at, answers }))
+    }
 }

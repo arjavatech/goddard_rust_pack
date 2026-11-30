@@ -189,3 +189,23 @@ pub struct ResponseAnswerDto {
     pub value: Option<String>,
     pub values: Option<Vec<String>>,
 }
+
+// ── My Response DTOs ──────────────────────────────────────────────────────────
+
+#[derive(Debug, Serialize)]
+pub struct MyAnswerDto {
+    pub question_id: Uuid,
+    pub question_text: String,
+    pub question_type: String,
+    pub options: Option<Vec<String>>,
+    pub sort_order: i32,
+    pub value: Option<String>,
+    pub values: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct MyResponseDto {
+    pub survey_id: Uuid,
+    pub submitted_at: DateTime<Utc>,
+    pub answers: Vec<MyAnswerDto>,
+}

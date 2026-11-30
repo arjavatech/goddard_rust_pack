@@ -251,6 +251,10 @@ impl SurveyService {
         &self.dao
     }
 
+    pub async fn get_my_response(&self, survey_id: Uuid, auth: &AuthContext) -> ApiResult<Option<MyResponseDto>> {
+        self.dao.get_my_response(survey_id, auth.user_id).await
+    }
+
     fn validate_question(&self, q: &QuestionInput) -> ApiResult<()> {
         if q.question_text.trim().is_empty() {
             return Err(AppError::Validation("Question text cannot be empty".to_string()));

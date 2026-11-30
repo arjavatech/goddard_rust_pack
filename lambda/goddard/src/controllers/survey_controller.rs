@@ -177,6 +177,19 @@ pub async fn submit_survey_response(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// ── Authenticated: get own survey response ────────────────────────────────────
+
+pub async fn get_my_response(
+    State(svc): State<Arc<SurveyService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    match svc.get_my_response(id, &auth).await? {
+        Some(r) => Ok(Json(r).into_response()),
+        None => Err(AppError::NotFound("No response found for this survey".to_string())),
+    }
+}
+
 // ── Public: anonymous survey response ────────────────────────────────────────
 
 pub async fn submit_anonymous_response(

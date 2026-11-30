@@ -23,6 +23,7 @@ pub struct SurveyQueryParams {
 #[derive(Deserialize)]
 pub struct MySurveysParams {
     pub school_id: Uuid,
+    pub audience: Option<String>,
 }
 
 // ── Admin: list all surveys ───────────────────────────────────────────────────
@@ -162,7 +163,7 @@ pub async fn list_my_surveys(
     Extension(auth): Extension<AuthContext>,
     Query(params): Query<MySurveysParams>,
 ) -> Result<impl IntoResponse, AppError> {
-    Ok(Json(svc.list_my_surveys(&auth, params.school_id).await?))
+    Ok(Json(svc.list_my_surveys(&auth, params.school_id, params.audience.as_deref()).await?))
 }
 
 // ── Authenticated: submit survey response ─────────────────────────────────────

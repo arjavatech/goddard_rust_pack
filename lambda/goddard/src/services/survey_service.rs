@@ -177,8 +177,9 @@ impl SurveyService {
         &self,
         auth: &AuthContext,
         school_id: Uuid,
+        audience: Option<&str>,
     ) -> ApiResult<Vec<MySurveyItem>> {
-        self.dao.list_my_surveys(auth.user_id, school_id, &auth.role).await
+        self.dao.list_my_surveys(auth.user_id, school_id, &auth.role, audience).await
     }
 
     pub async fn submit_response(

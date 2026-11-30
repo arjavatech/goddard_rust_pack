@@ -137,7 +137,10 @@ impl SurveyDao {
         let sql = format!(
             "{} WHERE s.school_id = $1 AND s.is_template = false \
                AND ($2::text IS NULL OR s.status = $2) \
-               AND ($3::text IS NULL OR s.audience = $3) \
+               AND ($3::text IS NULL \
+                    OR ($3 = 'parents'   AND s.audience IN ('parents', 'classroom')) \
+                    OR ($3 = 'employees' AND s.audience IN ('employees', 'admins', 'all_staff')) \
+                    OR ($3 NOT IN ('parents', 'employees') AND s.audience = $3)) \
              ORDER BY s.created_at DESC",
             Self::SURVEY_SELECT
         );
@@ -329,6 +332,7 @@ impl SurveyDao {
         user_id: Uuid,
         school_id: Uuid,
         role: &UserRole,
+        audience: Option<&str>,
     ) -> ApiResult<Vec<MySurveyItem>> {
         let client = self.pool.get().await
             .map_err(|e: deadpool_postgres::PoolError| AppError::Database(e.to_string()))?;
@@ -348,6 +352,26 @@ impl SurveyDao {
             UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => "s.audience IN ('all_staff', 'everyone', 'admins')",
         };
 
+        // Audience sub-filter: maps semantic group values to the correct SQL fragment.
+        // Safe: only controlled literals are injected; no user input reaches the SQL string.
+        let audience_filter = match audience {
+            None => "1=1",
+            Some("parents") => r#"(s.audience = 'parents'
+                                   OR (s.audience = 'classroom' AND EXISTS (
+                                       SELECT 1 FROM children c
+                                       JOIN enrollments e ON e.child_id = c.id
+                                       WHERE (c.parent_id = $1 OR c.secondary_parent_id = $1)
+                                         AND e.classroom_id = s.classroom_id
+                                         AND c.school_id = $2
+                                   )))"#,
+            Some("employees") => "s.audience IN ('employees', 'all_staff')",
+            Some("admins")    => "s.audience = 'admins'",
+            Some("all_staff") => "s.audience = 'all_staff'",
+            Some("everyone")  => "s.audience = 'everyone'",
+            Some("classroom") => "s.audience = 'classroom'",
+            Some(_)           => "1=1",
+        };
+
         let sql = format!(
             r#"SELECT s.id, s.title, s.description, s.audience, s.status,
                       s.is_anonymous, s.expires_at, s.created_at,
@@ -362,10 +386,12 @@ impl SurveyDao {
                  AND s.is_anonymous = false
                  AND (SELECT created_at FROM users WHERE id = $1) <= s.published_at
                  AND {}
+                 AND {}
                ORDER BY
                  CASE WHEN sr.id IS NULL THEN 0 ELSE 1 END,
                  s.created_at DESC"#,
-            audience_clause
+            audience_clause,
+            audience_filter
         );
 
         let rows = client.query(&sql, &[&user_id, &school_id])

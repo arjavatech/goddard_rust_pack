@@ -728,13 +728,14 @@ impl SurveyDao {
             }
             "all_staff" => {
                 let row = client.query_one(
-                    "SELECT (\
-                         SELECT COUNT(DISTINCT e.user_id) FROM employees e \
+                    "SELECT COUNT(DISTINCT uid)::bigint FROM (\
+                         SELECT e.user_id AS uid FROM employees e \
                          WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)\
-                     ) + (\
-                         SELECT COUNT(DISTINCT u.id) FROM users u \
-                         WHERE u.school_id = $1 AND u.role = 'Admin' AND (u.is_active = true OR u.is_active IS NULL)\
-                     )",
+                         UNION\
+                         SELECT u.id AS uid FROM users u \
+                         WHERE u.school_id = $1 AND u.role = 'Admin' \
+                           AND (u.is_active = true OR u.is_active IS NULL)\
+                     ) subq",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 row.get(0)

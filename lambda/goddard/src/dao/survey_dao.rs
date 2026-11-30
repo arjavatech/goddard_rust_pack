@@ -763,7 +763,7 @@ impl SurveyDao {
                     "SELECT COUNT(DISTINCT u.id)::bigint \
                      FROM users u \
                      WHERE u.school_id = $1 \
-                       AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                       AND u.role = 'Admin' \
                        AND (u.is_active = true OR u.is_active IS NULL)",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;

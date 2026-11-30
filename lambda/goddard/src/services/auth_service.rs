@@ -5,7 +5,7 @@ use crate::{
     services::{SupabaseClient, TapTimeMappingService, supabase_client::UserMetadata, EmailService},
     models::school::SchoolResponse,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -72,6 +72,7 @@ pub struct CreateInvitationRequest {
     pub first_name: String,
     pub last_name: String,
     pub phone_number: Option<String>,
+    pub joined_on: Option<NaiveDate>,
     pub permissions: Option<Vec<String>>,
     pub custom_fields: Option<serde_json::Value>,
 }
@@ -624,6 +625,13 @@ impl AuthService {
                     tracing::warn!("Failed to set permissions for new admin {}: {}", uid, e);
                 }
             }
+        }
+
+        // Create employee record so joined_on and phone are persisted immediately
+        if let Ok(uid) = uuid::Uuid::parse_str(&user_id) {
+            let _ = self.employee_dao
+                .create_employee(uid, school_uuid, request.phone_number.as_deref(), None, None, request.joined_on)
+                .await;
         }
 
         let invite_token = self.dao

@@ -614,7 +614,6 @@ pub fn offer_letter_invite_html(
             <p style="margin:0;font-size:14px;color:#1a5276;"><strong>Important:</strong>
             Please review and complete your offer letter at your earliest convenience.</p>
           </div>
-          <p style="color:#555;font-size:14px;">Once you have reviewed and signed your offer letter, use the second button below to create your account.</p>
           <p style="color:#555;font-size:14px;">If you believe you received this in error, please contact
           <strong>{school}</strong> directly.</p>"#,
         first_name = html_escape(first_name),
@@ -624,8 +623,15 @@ pub fn offer_letter_invite_html(
     );
 
     let view_cta = cta_button("View Your Offer Letter", prefill_url, accent);
-    let account_cta = cta_button("Set Up Your Account", account_setup_url, "#555555");
-    let combined_cta = format!("{view_cta}\n{account_cta}");
+    let account_cta = cta_button("Set Up Your Account", account_setup_url, accent);
+    let combined_cta = format!(
+        r#"{view_cta}
+    <p style="text-align:center;color:#555;font-size:14px;margin:20px 0 0 0;">
+      Once you have reviewed your offer letter and everything looks good,<br>
+      please set up your account password below.
+    </p>
+    {account_cta}"#
+    );
     render_shell(accent, &headline, &preheader, &body, &combined_cta)
 }
 

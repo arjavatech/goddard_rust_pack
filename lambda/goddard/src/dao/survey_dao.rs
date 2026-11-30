@@ -720,7 +720,10 @@ impl SurveyDao {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT e.user_id)::bigint \
                      FROM employees e \
-                     WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)",
+                     INNER JOIN users u ON u.id = e.user_id \
+                     WHERE e.school_id = $1 \
+                       AND (e.is_active = true OR e.is_active IS NULL) \
+                       AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 row.get(0)

@@ -259,9 +259,10 @@ impl ConferenceService {
         &self,
         conference_id: Uuid,
         classroom_id: Uuid,
+        child_id: Option<Uuid>,
         auth: &AuthContext,
     ) -> ApiResult<Vec<SlotDetail>> {
-        self.dao.get_slots_for_classroom(conference_id, classroom_id, Some(auth.user_id)).await
+        self.dao.get_slots_for_classroom(conference_id, classroom_id, Some(auth.user_id), child_id).await
     }
 
     // ── Parent: book ──────────────────────────────────────────────────────────

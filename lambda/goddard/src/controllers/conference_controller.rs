@@ -23,6 +23,7 @@ pub struct SchoolQuery {
 #[derive(Deserialize)]
 pub struct SlotsQuery {
     pub classroom_id: Uuid,
+    pub child_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -155,7 +156,7 @@ pub async fn get_conference_slots(
     Path(id): Path<Uuid>,
     Query(params): Query<SlotsQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    Ok(Json(svc.get_slots_for_classroom(id, params.classroom_id, &auth).await?))
+    Ok(Json(svc.get_slots_for_classroom(id, params.classroom_id, params.child_id, &auth).await?))
 }
 
 // ── Parent: book slot ─────────────────────────────────────────────────────────

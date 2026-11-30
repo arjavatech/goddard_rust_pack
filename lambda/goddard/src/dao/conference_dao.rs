@@ -235,7 +235,7 @@ impl ConferenceDao {
 
         let mut classrooms_detail = Vec::new();
         for tag in &classroom_tags {
-            let slots = self.get_slots_for_classroom_internal(conf_id, tag.classroom_id, None).await?;
+            let slots = self.get_slots_for_classroom_internal(conf_id, tag.classroom_id, None, None).await?;
             classrooms_detail.push(ClassroomSlotsResponse {
                 classroom_id: tag.classroom_id,
                 classroom_name: tag.classroom_name.clone(),
@@ -398,6 +398,7 @@ impl ConferenceDao {
         conference_id: Uuid,
         classroom_id: Uuid,
         parent_id: Option<Uuid>,
+        child_id: Option<Uuid>,
     ) -> ApiResult<Vec<SlotDetail>> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(e.to_string()))?;
@@ -407,13 +408,16 @@ impl ConferenceDao {
                       COUNT(CASE WHEN cb.status = 'booked' THEN 1 END)::BIGINT AS booked_count,
                       (SELECT cb2.id FROM conference_bookings cb2
                        WHERE cb2.slot_id = cs.id AND cb2.parent_id = $3 AND cb2.status = 'booked'
-                       LIMIT 1) AS my_booking_id
+                       LIMIT 1) AS my_booking_id,
+                      (SELECT cb3.id FROM conference_bookings cb3
+                       WHERE cb3.slot_id = cs.id AND cb3.child_id = $4 AND cb3.status = 'booked'
+                       LIMIT 1) AS child_booking_id
                FROM conference_slots cs
                LEFT JOIN conference_bookings cb ON cb.slot_id = cs.id AND cb.status = 'booked'
                WHERE cs.conference_id = $1 AND cs.classroom_id = $2
                GROUP BY cs.id, cs.start_time, cs.end_time, cs.capacity
                ORDER BY cs.start_time"#,
-            &[&conference_id, &classroom_id, &parent_id],
+            &[&conference_id, &classroom_id, &parent_id, &child_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
         Ok(rows.iter().map(|r| {
@@ -427,6 +431,7 @@ impl ConferenceDao {
                 booked_count,
                 is_available: booked_count < capacity as i64,
                 my_booking_id: r.get("my_booking_id"),
+                child_booking_id: r.get("child_booking_id"),
             }
         }).collect())
     }
@@ -436,8 +441,9 @@ impl ConferenceDao {
         conference_id: Uuid,
         classroom_id: Uuid,
         parent_id: Option<Uuid>,
+        child_id: Option<Uuid>,
     ) -> ApiResult<Vec<SlotDetail>> {
-        self.get_slots_for_classroom_internal(conference_id, classroom_id, parent_id).await
+        self.get_slots_for_classroom_internal(conference_id, classroom_id, parent_id, child_id).await
     }
 
     // ── Booking ───────────────────────────────────────────────────────────────

@@ -97,6 +97,7 @@ pub struct SlotDetail {
     pub booked_count: i64,
     pub is_available: bool,
     pub my_booking_id: Option<Uuid>,
+    pub child_booking_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Clone)]

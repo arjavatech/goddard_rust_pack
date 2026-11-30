@@ -56,6 +56,9 @@ impl OwnerDao {
                 employee_id: None,
                 offer_status: None,
                 offer_letter_custom_fields: None,
+                address: None,
+                employee_type: None,
+                joined_on: None,
             });
         }
 
@@ -101,6 +104,9 @@ impl OwnerDao {
                 employee_id: None,
                 offer_status: None,
                 offer_letter_custom_fields: None,
+                address: None,
+                employee_type: None,
+                joined_on: None,
             }
         }))
     }
@@ -155,6 +161,9 @@ impl OwnerDao {
                     employee_id: None,
                     offer_status: None,
                     offer_letter_custom_fields: None,
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             }
             Ok(None) => Err(AppError::NotFound("Owner not found".to_string())),

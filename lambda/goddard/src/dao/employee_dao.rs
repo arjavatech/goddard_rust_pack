@@ -158,6 +158,31 @@ impl EmployeeDao {
         Ok(row.map(|r| self.row_to_employee(&r)))
     }
 
+    pub async fn upsert_employee_fields_by_user_id(
+        &self,
+        user_id: Uuid,
+        school_id: Uuid,
+        address: Option<&str>,
+        employee_type: Option<&str>,
+        joined_on: Option<chrono::NaiveDate>,
+    ) -> Result<(), AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+
+        client.execute(
+            "INSERT INTO employees (id, user_id, school_id, address, employee_type, joined_on, is_active, created_at, updated_at)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, TRUE, NOW(), NOW())
+             ON CONFLICT (user_id, school_id) DO UPDATE SET
+               address       = COALESCE(EXCLUDED.address, employees.address),
+               employee_type = COALESCE(EXCLUDED.employee_type, employees.employee_type),
+               joined_on     = COALESCE(EXCLUDED.joined_on, employees.joined_on),
+               updated_at    = NOW()",
+            &[&user_id, &school_id, &address, &employee_type, &joined_on],
+        ).await.map_err(|e| AppError::Database(format!("Failed to upsert employee fields: {}", e)))?;
+
+        Ok(())
+    }
+
     pub async fn update_employee(&self, employee_id: Uuid, school_id: Uuid, req: &UpdateEmployeeRequest) -> Result<Employee, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;

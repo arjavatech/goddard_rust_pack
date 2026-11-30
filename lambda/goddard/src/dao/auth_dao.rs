@@ -42,6 +42,9 @@ pub struct UserDetails {
     pub employee_id: Option<uuid::Uuid>,
     pub offer_status: Option<String>,
     pub offer_letter_custom_fields: Option<serde_json::Value>,
+    pub address: Option<String>,
+    pub employee_type: Option<String>,
+    pub joined_on: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone)]
@@ -198,7 +201,10 @@ impl AuthDao {
                    u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions,
                    e.id AS employee_id,
                    e.offer_status,
-                   ol.custom_fields AS offer_letter_custom_fields
+                   ol.custom_fields AS offer_letter_custom_fields,
+                   e.address,
+                   e.employee_type,
+                   e.joined_on
             FROM users u
             LEFT JOIN auth.users au ON au.email = u.email
             LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
@@ -234,6 +240,9 @@ impl AuthDao {
                 employee_id: row.try_get("employee_id").ok(),
                 offer_status: row.try_get("offer_status").ok().flatten(),
                 offer_letter_custom_fields: row.try_get("offer_letter_custom_fields").ok().flatten(),
+                address: row.try_get("address").ok().flatten(),
+                employee_type: row.try_get("employee_type").ok().flatten(),
+                joined_on: row.try_get("joined_on").ok().flatten(),
             });
         }
 
@@ -295,6 +304,9 @@ impl AuthDao {
                     employee_id: None,
                     offer_status: None,
                     offer_letter_custom_fields: None,
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("Admin user not found or already deleted".to_string())),
@@ -381,6 +393,9 @@ impl AuthDao {
                     employee_id: row.try_get("employee_id").ok(),
                     offer_status: row.try_get("offer_status").ok().flatten(),
                     offer_letter_custom_fields: row.try_get("offer_letter_custom_fields").ok().flatten(),
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found".to_string())),
@@ -417,6 +432,9 @@ impl AuthDao {
                     employee_id: None,
                     offer_status: None,
                     offer_letter_custom_fields: None,
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found. Please enter correct email.".to_string())),
@@ -466,6 +484,9 @@ impl AuthDao {
                     employee_id: row.try_get("employee_id").ok(),
                     offer_status: row.try_get("offer_status").ok().flatten(),
                     offer_letter_custom_fields: row.try_get("offer_letter_custom_fields").ok().flatten(),
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found. Please enter correct email.".to_string())),
@@ -502,6 +523,9 @@ impl AuthDao {
                     employee_id: None,
                     offer_status: None,
                     offer_letter_custom_fields: None,
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("Soft-deleted user not found".to_string())),
@@ -662,6 +686,9 @@ impl AuthDao {
                     employee_id: None,
                     offer_status: None,
                     offer_letter_custom_fields: None,
+                    address: None,
+                    employee_type: None,
+                    joined_on: None,
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found or already deleted".to_string())),

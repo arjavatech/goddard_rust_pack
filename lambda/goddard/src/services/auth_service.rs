@@ -72,6 +72,7 @@ pub struct CreateInvitationRequest {
     pub first_name: String,
     pub last_name: String,
     pub phone_number: Option<String>,
+    pub address: Option<String>,
     pub joined_on: Option<NaiveDate>,
     pub permissions: Option<Vec<String>>,
     pub custom_fields: Option<serde_json::Value>,
@@ -123,6 +124,9 @@ pub struct AdminUserResponse {
     pub employee_id: Option<String>,
     pub offer_status: Option<String>,
     pub offer_letter_custom_fields: Option<serde_json::Value>,
+    pub address: Option<String>,
+    pub employee_type: Option<String>,
+    pub joined_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -132,6 +136,9 @@ pub struct UpdateAdminRequest {
     pub last_name: Option<String>,
     pub phone_number: Option<String>,
     pub permissions: Option<Vec<String>>,
+    pub address: Option<String>,
+    pub employee_type: Option<String>,
+    pub joined_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -630,7 +637,7 @@ impl AuthService {
         // Create employee record so joined_on and phone are persisted immediately
         if let Ok(uid) = uuid::Uuid::parse_str(&user_id) {
             let _ = self.employee_dao
-                .create_employee(uid, school_uuid, request.phone_number.as_deref(), None, None, request.joined_on)
+                .create_employee(uid, school_uuid, request.phone_number.as_deref(), request.address.as_deref(), None, request.joined_on)
                 .await;
         }
 
@@ -868,6 +875,25 @@ impl AuthService {
         ).await?;
         self.reconcile_taptime_user(updated.school_id, &updated.id.to_string()).await;
 
+        // Upsert employee record for address / employee_type / joined_on when any is provided
+        if request.address.is_some() || request.employee_type.is_some() || request.joined_on.is_some() {
+            let _ = self.employee_dao.upsert_employee_fields_by_user_id(
+                target_user_id,
+                updated.school_id,
+                request.address.as_deref(),
+                request.employee_type.as_deref(),
+                request.joined_on,
+            ).await;
+        }
+
+        // Fetch fresh employee fields to include in response
+        let (emp_address, emp_type, emp_joined_on) = self.employee_dao
+            .get_employee_by_user_id(target_user_id, updated.school_id).await
+            .ok()
+            .flatten()
+            .map(|e| (e.address, e.employee_type, e.joined_on))
+            .unwrap_or((None, None, None));
+
         Ok(AdminUserResponse {
             id: updated.id.to_string(),
             school_id: updated.school_id.to_string(),
@@ -883,6 +909,9 @@ impl AuthService {
             employee_id: updated.employee_id.map(|id| id.to_string()),
             offer_status: updated.offer_status,
             offer_letter_custom_fields: updated.offer_letter_custom_fields,
+            address: emp_address,
+            employee_type: emp_type,
+            joined_on: emp_joined_on,
         })
     }
 
@@ -953,6 +982,9 @@ impl AuthService {
             employee_id: u.employee_id.map(|id| id.to_string()),
             offer_status: u.offer_status,
             offer_letter_custom_fields: u.offer_letter_custom_fields,
+            address: u.address,
+            employee_type: u.employee_type,
+            joined_on: u.joined_on,
         }).collect())
     }
 

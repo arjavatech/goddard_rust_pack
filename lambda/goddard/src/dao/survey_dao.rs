@@ -709,9 +709,8 @@ impl SurveyDao {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT u.id)::bigint \
                      FROM users u \
-                     INNER JOIN children c ON (c.parent_id = u.id OR c.secondary_parent_id = u.id) \
                      WHERE u.school_id = $1 \
-                       AND u.role IN ('Parent','secondary-parent') \
+                       AND u.role IN ('Parent', 'primary-parent', 'secondary-parent') \
                        AND u.is_active = true",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -730,8 +729,8 @@ impl SurveyDao {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT uid)::bigint FROM (\
                          SELECT e.user_id AS uid FROM employees e \
-                         WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)\
-                         UNION\
+                         WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) \
+                         UNION \
                          SELECT u.id AS uid FROM users u \
                          WHERE u.school_id = $1 AND u.role = 'Admin' \
                            AND (u.is_active = true OR u.is_active IS NULL)\

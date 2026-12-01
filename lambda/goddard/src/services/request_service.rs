@@ -99,7 +99,7 @@ impl RequestService {
         if body.quantity < 1 {
             return Err(AppError::Validation("Quantity must be at least 1".to_string()));
         }
-        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner | UserRole::Admin) {
             self.dao.validate_request_settings(
                 body.school_id,
                 body.category.as_deref(),
@@ -204,7 +204,7 @@ impl RequestService {
         let effective_scope = body.scope.as_deref()
             .or(existing.scope.as_deref())
             .unwrap_or("school");
-        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner | UserRole::Admin) {
             self.dao.validate_request_settings(
                 existing.school_id,
                 body.category.as_deref().or(existing.category.as_deref()),

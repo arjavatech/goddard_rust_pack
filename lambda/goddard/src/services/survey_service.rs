@@ -95,6 +95,9 @@ impl SurveyService {
         if !detail.survey.is_anonymous {
             return Err(AppError::NotFound("Survey not found".to_string()));
         }
+        if detail.survey.status != "published" {
+            return Err(AppError::NotFound("Survey is no longer available".to_string()));
+        }
         Ok(detail)
     }
 

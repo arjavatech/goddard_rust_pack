@@ -93,6 +93,17 @@ impl RequestService {
                 }
             }
         }
+        body.requester_id = auth.user_id;
+        body.requester_role = match auth.role {
+            UserRole::SuperAdmin => "superadmin".to_string(),
+            UserRole::Owner      => "owner".to_string(),
+            UserRole::Admin      => "admin".to_string(),
+            UserRole::Teacher    => "employee".to_string(),
+            UserRole::Parent     => "parent".to_string(),
+        };
+        let resolved_name = self.dao.get_user_display_name(auth.user_id).await
+            .unwrap_or_else(|| body.requester_name.clone());
+        body.requester_name = resolved_name;
         if body.item.trim().is_empty() {
             return Err(AppError::Validation("Item name cannot be empty".to_string()));
         }

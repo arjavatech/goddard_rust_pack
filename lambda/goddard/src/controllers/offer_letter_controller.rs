@@ -179,3 +179,12 @@ pub async fn offer_letter_manual_pdf_url(
     let url = svc.get_manual_pdf_access_url(employee_id, params.school_id).await?;
     Ok((StatusCode::OK, Json(serde_json::json!({ "url": url }))))
 }
+
+pub async fn offer_letter_my_manual_pdf_url(
+    State(svc): State<Arc<OfferLetterService>>,
+    Extension(auth): Extension<AuthContext>,
+    Query(params): Query<SchoolIdQuery>,
+) -> Result<impl IntoResponse, AppError> {
+    let url = svc.get_manual_pdf_access_url_for_self(auth.user_id, params.school_id).await?;
+    Ok((StatusCode::OK, Json(serde_json::json!({ "url": url }))))
+}

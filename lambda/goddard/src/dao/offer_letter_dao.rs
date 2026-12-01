@@ -99,6 +99,20 @@ impl OfferLetterDao {
         Ok(row.map(|r| Self::row_to_offer_letter(&r)))
     }
 
+    pub async fn get_by_user_id(&self, user_id: Uuid, school_id: Uuid) -> ApiResult<Option<OfferLetter>> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+
+        let row = client.query_opt(
+            "SELECT ol.* FROM offer_letters ol
+             JOIN employees e ON ol.employee_id = e.id
+             WHERE e.user_id = $1 AND ol.school_id = $2 AND ol.is_current = TRUE",
+            &[&user_id, &school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter by user: {}", e)))?;
+
+        Ok(row.map(|r| Self::row_to_offer_letter(&r)))
+    }
+
     pub async fn get_by_id(&self, id: Uuid, school_id: Uuid) -> ApiResult<Option<OfferLetter>> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;

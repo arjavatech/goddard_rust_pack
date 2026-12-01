@@ -424,6 +424,20 @@ impl OfferLetterService {
         self.upload_service.create_document_access_url(&key, false, None).await
     }
 
+    pub async fn get_manual_pdf_access_url_for_self(
+        &self,
+        user_id: Uuid,
+        school_id: Uuid,
+    ) -> ApiResult<String> {
+        let offer = self.offer_letter_dao.get_by_user_id(user_id, school_id).await?
+            .ok_or_else(|| AppError::NotFound("Offer letter not found".to_string()))?;
+
+        let key = offer.manually_uploaded_pdf_url
+            .ok_or_else(|| AppError::NotFound("No manually uploaded PDF for this offer letter".to_string()))?;
+
+        self.upload_service.create_document_access_url(&key, false, None).await
+    }
+
     // ─── List ─────────────────────────────────────────────────────────────────
 
     pub async fn list_for_school(&self, school_id: Uuid) -> ApiResult<Vec<OfferLetter>> {

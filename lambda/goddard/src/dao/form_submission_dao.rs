@@ -727,11 +727,19 @@ impl FormSubmissionDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
-        // COALESCE keeps existing links when a webhook arrives without them
+        // COALESCE keeps existing links when a webhook arrives without them.
+        // Always reset manual_pdf_* fields — a new digital submission supersedes any prior manual upload.
         let query = r#"
             UPDATE student_form_assignments
             SET recent_edit_link = COALESCE($2, recent_edit_link),
                 recent_pdf_link = COALESCE($3, recent_pdf_link),
+                submission_source = 'digital',
+                manual_pdf_storage_key = NULL,
+                manual_pdf_file_name = NULL,
+                manual_pdf_content_type = NULL,
+                manual_pdf_file_size_bytes = NULL,
+                manual_pdf_uploaded_at = NULL,
+                manual_pdf_uploaded_by = NULL,
                 updated_at = NOW()
             WHERE id = $1
         "#;

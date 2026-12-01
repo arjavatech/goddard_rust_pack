@@ -354,10 +354,19 @@ impl EmployeeFormAssignmentDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
+        // Always reset manual_pdf_* fields — a new digital submission supersedes any prior manual upload.
         client.execute(
             "UPDATE employee_form_assignments
              SET status = $2, recent_edit_link = COALESCE($3, recent_edit_link),
-                 recent_pdf_link = COALESCE($4, recent_pdf_link), updated_at = NOW()
+                 recent_pdf_link = COALESCE($4, recent_pdf_link),
+                 submission_source = 'digital',
+                 manual_pdf_storage_key = NULL,
+                 manual_pdf_file_name = NULL,
+                 manual_pdf_content_type = NULL,
+                 manual_pdf_file_size_bytes = NULL,
+                 manual_pdf_uploaded_at = NULL,
+                 manual_pdf_uploaded_by = NULL,
+                 updated_at = NOW()
              WHERE id = $1",
             &[&assignment_id, &status, &edit_link, &pdf_link],
         ).await.map_err(|e| AppError::Database(format!("Failed to update assignment status: {}", e)))?;

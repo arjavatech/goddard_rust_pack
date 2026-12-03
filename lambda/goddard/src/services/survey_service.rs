@@ -143,7 +143,7 @@ impl SurveyService {
             )));
         }
         if let Some(exp) = detail.survey.expires_at {
-            if exp < chrono::Utc::now() {
+            if exp.date_naive() < chrono::Utc::now().date_naive() {
                 return Err(AppError::Validation(
                     "Cannot publish survey: the expiry date has already passed. Please update the expiry date first.".to_string()
                 ));
@@ -198,7 +198,7 @@ impl SurveyService {
             return Err(AppError::Validation("Survey is not accepting responses".to_string()));
         }
         if let Some(exp) = detail.survey.expires_at {
-            if exp < chrono::Utc::now() {
+            if exp.date_naive() < chrono::Utc::now().date_naive() {
                 return Err(AppError::Validation("Survey has expired".to_string()));
             }
         }

@@ -116,6 +116,7 @@ pub struct EmployeeFormAssignmentWithTemplate {
     pub recent_pdf_link: Option<String>,
     pub employee_first_name: Option<String>,
     pub employee_last_name: Option<String>,
+    pub employee_email: Option<String>,
     pub submission_source: Option<String>,
     pub manual_pdf_storage_key: Option<String>,
     pub manual_pdf_file_name: Option<String>,

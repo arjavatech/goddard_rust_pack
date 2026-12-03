@@ -67,6 +67,7 @@ impl EmployeeFormAssignmentDao {
             recent_pdf_link: row.get("recent_pdf_link"),
             employee_first_name: row.get("employee_first_name"),
             employee_last_name: row.get("employee_last_name"),
+            employee_email: row.try_get("employee_email").ok().flatten(),
             submission_source: row.try_get("submission_source").ok(),
             manual_pdf_storage_key: row.try_get("manual_pdf_storage_key").ok().flatten(),
             manual_pdf_file_name: row.try_get("manual_pdf_file_name").ok().flatten(),
@@ -290,6 +291,7 @@ impl EmployeeFormAssignmentDao {
                     a.assignment_source, a.status, a.is_required, a.assigned_by, a.assigned_at,
                     a.approved_by, a.approved_on, a.notes, a.recent_edit_link, a.recent_pdf_link,
                     u.first_name as employee_first_name, u.last_name as employee_last_name,
+                    u.email as employee_email,
                     a.submission_source, a.manual_pdf_storage_key, a.manual_pdf_file_name,
                     a.manual_pdf_content_type, a.manual_pdf_file_size_bytes, a.manual_pdf_uploaded_at, a.manual_pdf_uploaded_by,
                     a.approved_form_name

@@ -137,7 +137,7 @@ impl DocumentRequestDao {
                          OR EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND admin_user_id=e.user_id)) AS is_assigned,
                         'employee'::text AS recipient_type
                  FROM employees e JOIN users u ON u.id=e.user_id
-                 WHERE e.school_id=$1 AND COALESCE(e.is_active,true)=true
+                 WHERE e.school_id=$1 AND COALESCE(e.is_active,true)=true AND u.role != 'Admin'
                  UNION ALL
                  SELECT u.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
                         (EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND admin_user_id=u.id)
@@ -181,7 +181,7 @@ impl DocumentRequestDao {
                 ).await.map_err(|e| AppError::Database(e.to_string()))?
             } else {
                 client.execute(
-                    "INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at) SELECT $1, e.school_id, e.id, $2, $2, $2 FROM employees e WHERE e.school_id=$3 AND COALESCE(e.is_active,true)=true AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id) ON CONFLICT (document_request_id, employee_id) DO NOTHING",
+                    "INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at) SELECT $1, e.school_id, e.id, $2, $2, $2 FROM employees e JOIN users u ON u.id=e.user_id WHERE e.school_id=$3 AND COALESCE(e.is_active,true)=true AND u.role != 'Admin' AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id) ON CONFLICT (document_request_id, employee_id) DO NOTHING",
                     &[&request_id, &now, &school_id]
                 ).await.map_err(|e| AppError::Database(e.to_string()))?
             }

@@ -267,6 +267,7 @@ impl EmployeeDao {
             "SELECT e.id, u.first_name, u.last_name, u.email, 'employee'::text AS member_type
              FROM employees e JOIN users u ON u.id = e.user_id
              WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)
+               AND u.role != 'Admin'
              UNION ALL
              SELECT u.id, u.first_name, u.last_name, u.email, 'admin'::text AS member_type
              FROM users u

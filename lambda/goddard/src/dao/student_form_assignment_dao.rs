@@ -296,6 +296,36 @@ impl StudentFormAssignmentDao {
         Ok(())
     }
 
+    pub async fn hard_delete(
+        &self,
+        assignment_id: Uuid,
+        school_id: Uuid,
+        revoked_by: Uuid,
+        reason: &str,
+    ) -> Result<(), AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute(
+            "INSERT INTO student_form_assignment_history \
+             (original_id, school_id, enrollment_id, child_id, form_template_id, \
+              assignment_source, status, is_required, assigned_at, updated_at, \
+              submission_source, manual_pdf_storage_key, manual_pdf_file_name, \
+              form_academic_year, approved_form_name, revoked_by, revoke_reason) \
+             SELECT id, school_id, enrollment_id, child_id, form_template_id, \
+                    assignment_source, status::text, is_required, assigned_at, updated_at, \
+                    submission_source, manual_pdf_storage_key, manual_pdf_file_name, \
+                    form_academic_year, approved_form_name, $3, $4 \
+             FROM student_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&assignment_id, &school_id, &revoked_by, &reason],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let n = client.execute(
+            "DELETE FROM student_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&assignment_id, &school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        if n == 0 { return Err(AppError::NotFound("Student form assignment not found".to_string())); }
+        Ok(())
+    }
+
     pub async fn review_student_form_assignment(
         &self,
         request: &ReviewStudentFormAssignmentRequest,

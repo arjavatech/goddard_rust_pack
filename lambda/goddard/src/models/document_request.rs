@@ -205,3 +205,8 @@ pub struct DocumentAuditEvent {
     pub reason: Option<String>,
     pub created_at: NaiveDateTime,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct RevokeDocumentAssignmentRequest {
+    pub reason: String,
+}

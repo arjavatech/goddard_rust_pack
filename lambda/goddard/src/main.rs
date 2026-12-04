@@ -43,7 +43,7 @@ use controllers::{
         document_recipients, document_review_queue, document_upload_intent,
         list_document_assignments, list_document_requests, my_document_assignments,
         publish_document_request, review_document_assignment, send_document_reminders,
-        update_document_metadata, update_document_request,
+        update_document_metadata, update_document_request, revoke_document_assignment,
     },
     email_controller::send_bulk_form_reminders,
     help_center_controller::submit_help_message,
@@ -62,6 +62,7 @@ use controllers::{
         employee_manual_pdf_complete_upload, get_employee_manual_pdf_url,
         delete_employee_manual_pdf, upload_employee_manual_pdf,
         list_employee_form_assignments_by_template, get_school_members,
+        hard_delete_employee_form_assignment,
     },
     offer_letter_controller::{
         create_offer_letter, get_offer_letter, get_offer_letter_history, list_offer_letters,
@@ -130,7 +131,7 @@ use controllers::{
         bulk_assign_forms_to_students, create_student_form_assignment,
         delete_student_form_assignment, download_enrollment_forms_zip, get_assignments_by_school,
         get_student_form_review_queue, update_student_form_assignment, update_approved_metadata,
-        list_form_assignments_by_template,
+        list_form_assignments_by_template, hard_delete_student_form_assignment,
     },
     student_form_assignment_review_controller::review_student_form_assignment,
     student_form_assignment_revoke_controller::revoke_student_form_assignment,
@@ -319,11 +320,14 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             StudentFormAssignmentDao::new(pool.clone()),
         )
     });
+    let admin_permission_dao = AdminPermissionDao::new(pool.clone());
+
     let student_form_assignment_service = Arc::new(StudentFormAssignmentService::new(
         student_form_assignment_dao,
         email_service.clone(),
         notification_service.clone(),
         upload_service.clone(),
+        admin_permission_dao.clone(),
     ));
     let portal_service = Arc::new(PortalService::new(Arc::new(portal_dao)));
     let admin_service = Arc::new(AdminService::new(admin_dao));
@@ -333,9 +337,8 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         upload_service.clone(),
         notification_service.clone(),
         email_service.clone(),
+        admin_permission_dao.clone(),
     ));
-
-    let admin_permission_dao = AdminPermissionDao::new(pool.clone());
 
     let survey_service = Arc::new(SurveyService::new(SurveyDao::new(pool.clone()), school_dao.clone(), admin_permission_dao.clone()));
 
@@ -373,6 +376,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         taptime_mapping_service.clone(),
         OfferLetterDao::new(pool.clone()),
         notification_service.clone(),
+        admin_permission_dao.clone(),
     ));
 
     let offer_letter_service = Arc::new(OfferLetterService::new(
@@ -884,6 +888,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .delete(delete_student_manual_pdf)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
+        .route(
+            "/student-form-assignments/:id/revoke",
+            delete(hard_delete_student_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
         .with_state(student_form_assignment_service)
         // Document Requests: secure parent/employee upload and admin review workflow.
         .route(
@@ -964,6 +973,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/document-submissions/:id/file",
             get(document_file_url).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/document-assignments/:id/revoke",
+            delete(revoke_document_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(document_request_service)
         // Section 10 Portal APIs (JWT or API Key with parent isolation for JWT)
@@ -1193,6 +1207,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/offer-letters/invite",
             post(invite_with_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/employee-form-assignments/:id/revoke",
+            delete(hard_delete_employee_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(employee_service)
         // Procurement — Requests & Expenses (single table, single service)

@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use axum::{extract::{Extension, Path, Query, State}, response::Json};
+use axum::{extract::{Extension, Path, Query, State}, http::StatusCode, response::Json};
 use uuid::Uuid;
 use crate::{error::AppError, middleware::auth::{AuthContext, check_permission_admin_or_superadmin, check_permission_school_access}, models::{document_request::*, email::BulkEmailResponse, schema::UserRole}, services::DocumentRequestService};
 
@@ -24,3 +24,4 @@ pub async fn document_file_url(State(service):State<Arc<DocumentRequestService>>
 pub async fn document_assignment_history(State(service):State<Arc<DocumentRequestService>>,Extension(auth):Extension<AuthContext>,Path(id):Path<Uuid>)->Result<Json<Vec<DocumentAuditEvent>>,AppError>{let school=service.assignment_school(id,auth.user_id,admin(&auth)).await?;check_permission_school_access(&auth,&school)?;Ok(Json(service.history(id,auth.user_id,admin(&auth)).await?))}
 pub async fn update_document_metadata(State(service):State<Arc<DocumentRequestService>>,Extension(auth):Extension<AuthContext>,Path(id):Path<Uuid>,Json(body):Json<UpdateDocumentMetadataRequest>)->Result<Json<DocumentAssignmentItem>,AppError>{if !admin(&auth){return Err(AppError::Authorization("Admin access required".into()));}check_permission_admin_or_superadmin(&auth,&body.school_id)?;Ok(Json(service.update_metadata(id,body.school_id,&body).await?))}
 pub async fn change_document_status(State(service):State<Arc<DocumentRequestService>>,Extension(auth):Extension<AuthContext>,Path(id):Path<Uuid>,Json(body):Json<ChangeDocumentStatusRequest>)->Result<Json<DocumentAssignmentItem>,AppError>{if !admin(&auth){return Err(AppError::Authorization("Admin access required".into()));}let school=service.assignment_school(id,auth.user_id,true).await?;check_permission_admin_or_superadmin(&auth,&school)?;Ok(Json(service.change_status(id,school,&body).await?))}
+pub async fn revoke_document_assignment(State(service):State<Arc<DocumentRequestService>>,Extension(auth):Extension<AuthContext>,Path(id):Path<Uuid>,Json(body):Json<RevokeDocumentAssignmentRequest>)->Result<(StatusCode,Json<serde_json::Value>),AppError>{if !admin(&auth){return Err(AppError::Authorization("Admin access required".into()));}service.revoke_assignment(id,&body.reason,&auth).await?;Ok((StatusCode::OK,Json(serde_json::json!({"message":"Assignment removed successfully"}))))}

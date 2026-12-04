@@ -1,10 +1,10 @@
-use crate::dao::StudentFormAssignmentDao;
+use crate::dao::{StudentFormAssignmentDao, AdminPermissionDao};
 use crate::models::student_form_assignment::{
     StudentFormAssignment, StudentFormAssignmentResponse, CreateStudentFormAssignmentRequest,
     UpdateStudentFormAssignmentRequest, DeleteStudentFormAssignmentResponse,
     BulkAssignFormRequest, BulkAssignFormResponse, FailedAssignment,
     ManualPdfUploadIntentRequest, ManualPdfUploadIntentResponse, ManualPdfCompleteUploadRequest,
-    ListByTemplateQuery, FormAssignmentDetailItem,
+    ListByTemplateQuery, FormAssignmentDetailItem, HardDeleteStudentFormAssignmentRequest,
 };
 use crate::models::student_form_assignment_review::{
     ReviewStudentFormAssignmentRequest, ReviewStudentFormAssignmentResponse
@@ -30,6 +30,7 @@ pub struct StudentFormAssignmentService {
     email_service: Arc<EmailService>,
     notification_service: Arc<NotificationService>,
     upload_service: Arc<UploadService>,
+    admin_permissions: AdminPermissionDao,
 }
 
 impl StudentFormAssignmentService {
@@ -38,12 +39,14 @@ impl StudentFormAssignmentService {
         email_service: Arc<EmailService>,
         notification_service: Arc<NotificationService>,
         upload_service: Arc<UploadService>,
+        admin_permissions: AdminPermissionDao,
     ) -> Self {
         Self {
             dao,
             email_service,
             notification_service,
             upload_service,
+            admin_permissions,
         }
     }
 
@@ -203,6 +206,12 @@ impl StudentFormAssignmentService {
             assignment_id,
             school_id,
         })
+    }
+
+    pub async fn hard_delete(&self, assignment_id: Uuid, req: HardDeleteStudentFormAssignmentRequest, auth: &crate::middleware::auth::AuthContext) -> Result<(), AppError> {
+        use crate::models::admin_permission::{STUDENT_FORMS, MANAGE_PARENTS};
+        self.admin_permissions.ensure_any_permission(auth, &[STUDENT_FORMS, MANAGE_PARENTS]).await?;
+        self.dao.hard_delete(assignment_id, req.school_id, auth.user_id, &req.reason).await
     }
 
     pub async fn review_student_form_assignment(

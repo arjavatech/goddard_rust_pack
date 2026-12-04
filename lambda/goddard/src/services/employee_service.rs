@@ -6,7 +6,7 @@ use uuid::Uuid;
 use crate::{
     dao::school_dao::SchoolDao,
     dao::{
-        AuthDao, EmployeeDao, EmployeeFormAssignmentDao, EmployeeFormSubmissionDao,
+        AdminPermissionDao, AuthDao, EmployeeDao, EmployeeFormAssignmentDao, EmployeeFormSubmissionDao,
         EmployeeFormTemplateDao, OfferLetterDao,
     },
     error::{ApiResult, AppError},
@@ -25,6 +25,7 @@ use crate::{
         RevokeEmployeeFormAssignmentRequest, UpdateEmployeeFormMetadataRequest,
         UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
         ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMember,
+        HardDeleteEmployeeFormAssignmentRequest,
     },
     models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery},
     models::notification::{notification_type, CreateNotification},
@@ -46,6 +47,7 @@ pub struct EmployeeService {
     taptime_mapping_service: Arc<TapTimeMappingService>,
     offer_letter_dao: OfferLetterDao,
     notification_service: Arc<NotificationService>,
+    admin_permissions: AdminPermissionDao,
 }
 
 impl EmployeeService {
@@ -65,6 +67,7 @@ impl EmployeeService {
         taptime_mapping_service: Arc<TapTimeMappingService>,
         offer_letter_dao: OfferLetterDao,
         notification_service: Arc<NotificationService>,
+        admin_permissions: AdminPermissionDao,
     ) -> Self {
         Self {
             employee_dao,
@@ -79,6 +82,7 @@ impl EmployeeService {
             taptime_mapping_service,
             offer_letter_dao,
             notification_service,
+            admin_permissions,
         }
     }
 
@@ -1073,6 +1077,12 @@ impl EmployeeService {
         self.employee_form_assignment_dao
             .delete_assignment(assignment_id, school_id)
             .await
+    }
+
+    pub async fn hard_delete_form_assignment(&self, assignment_id: Uuid, req: HardDeleteEmployeeFormAssignmentRequest, auth: &crate::middleware::auth::AuthContext) -> ApiResult<()> {
+        use crate::models::admin_permission::{EMPLOYEE_FORMS, MANAGE_EMPLOYEES};
+        self.admin_permissions.ensure_any_permission(auth, &[EMPLOYEE_FORMS, MANAGE_EMPLOYEES]).await?;
+        self.employee_form_assignment_dao.hard_delete(assignment_id, req.school_id, auth.user_id, &req.reason).await
     }
 
     // ─── Form Submissions (Fillout webhook) ─────────────────────────────────────

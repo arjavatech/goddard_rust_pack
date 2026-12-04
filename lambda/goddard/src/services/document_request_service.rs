@@ -1,11 +1,12 @@
 use std::sync::Arc;
 use uuid::Uuid;
-use crate::{dao::DocumentRequestDao, error::{ApiResult, AppError}, models::{document_request::*, email::BulkEmailResponse, notification::CreateNotification}, services::{EmailService, NotificationService, UploadService}};
+use crate::{dao::{DocumentRequestDao, AdminPermissionDao}, error::{ApiResult, AppError}, models::{document_request::*, email::BulkEmailResponse, notification::CreateNotification}, services::{EmailService, NotificationService, UploadService}};
+use crate::middleware::auth::AuthContext;
 
 #[derive(Clone)]
-pub struct DocumentRequestService { dao: DocumentRequestDao, uploads: Arc<UploadService>, notifications: Arc<NotificationService>, email: Arc<EmailService> }
+pub struct DocumentRequestService { dao: DocumentRequestDao, uploads: Arc<UploadService>, notifications: Arc<NotificationService>, email: Arc<EmailService>, admin_permissions: AdminPermissionDao }
 impl DocumentRequestService {
-    pub fn new(dao: DocumentRequestDao, uploads: Arc<UploadService>, notifications: Arc<NotificationService>, email: Arc<EmailService>) -> Self { Self { dao, uploads, notifications, email } }
+    pub fn new(dao: DocumentRequestDao, uploads: Arc<UploadService>, notifications: Arc<NotificationService>, email: Arc<EmailService>, admin_permissions: AdminPermissionDao) -> Self { Self { dao, uploads, notifications, email, admin_permissions } }
     pub async fn create(&self, request: CreateDocumentRequest, actor: Uuid) -> ApiResult<DocumentRequestSummary> {
         if !matches!(request.audience.as_str(), "student" | "employee") || !matches!(request.target.as_str(), "all" | "selected") { return Err(AppError::Validation("audience must be student/employee and target must be all/selected".into())); }
         if request.document_name.trim().is_empty() { return Err(AppError::Validation("Document name is required".into())); }
@@ -95,4 +96,18 @@ impl DocumentRequestService {
     }
     pub async fn file_url(&self,submission_id:Uuid,user:Uuid,admin:bool,download:bool)->ApiResult<FileAccessResponse>{let assignment=self.dao.submission_assignment(submission_id).await?;self.dao.assignment_access(assignment,user,admin).await?;let(_,key)=self.dao.file_key(submission_id).await?;Ok(FileAccessResponse{url:self.uploads.create_document_access_url(&key,download,None).await?,expires_in_seconds:300})}
     pub async fn history(&self,assignment_id:Uuid,user:Uuid,admin:bool)->ApiResult<Vec<DocumentAuditEvent>>{self.dao.assignment_access(assignment_id,user,admin).await?;self.dao.history(assignment_id).await}
+    pub async fn revoke_assignment(&self, assignment_id: Uuid, reason: &str, auth: &AuthContext) -> ApiResult<()> {
+        use crate::models::admin_permission::{STUDENT_DOCUMENTS, EMPLOYEE_DOCUMENTS, MANAGE_PARENTS, MANAGE_EMPLOYEES};
+        use crate::models::schema::UserRole;
+        let (school_id, audience) = self.dao.assignment_audience(assignment_id).await?;
+        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+            if auth.school_id != school_id { return Err(AppError::Authorization("Access denied".into())); }
+            if audience == "employee" {
+                self.admin_permissions.ensure_any_permission(auth, &[EMPLOYEE_DOCUMENTS, MANAGE_EMPLOYEES]).await?;
+            } else {
+                self.admin_permissions.ensure_any_permission(auth, &[STUDENT_DOCUMENTS, MANAGE_PARENTS]).await?;
+            }
+        }
+        self.dao.revoke_assignment(assignment_id, auth.user_id, reason).await
+    }
 }

@@ -474,6 +474,38 @@ impl EmployeeFormAssignmentDao {
         Ok(())
     }
 
+    pub async fn hard_delete(
+        &self,
+        assignment_id: Uuid,
+        school_id: Uuid,
+        revoked_by: Uuid,
+        reason: &str,
+    ) -> Result<(), AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        client.execute(
+            "INSERT INTO employee_form_assignment_history \
+             (original_id, school_id, employee_id, user_id, employee_form_template_id, \
+              assignment_source, status, is_required, assigned_by, assigned_at, \
+              approved_by, approved_on, notes, recent_edit_link, recent_pdf_link, \
+              submission_source, manual_pdf_storage_key, manual_pdf_file_name, \
+              approved_form_name, created_at, updated_at, revoked_by, revoke_reason) \
+             SELECT id, school_id, employee_id, user_id, employee_form_template_id, \
+                    assignment_source, status, is_required, assigned_by, assigned_at, \
+                    approved_by, approved_on, notes, recent_edit_link, recent_pdf_link, \
+                    submission_source, manual_pdf_storage_key, manual_pdf_file_name, \
+                    approved_form_name, created_at, updated_at, $3, $4 \
+             FROM employee_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&assignment_id, &school_id, &revoked_by, &reason],
+        ).await.map_err(|e| AppError::Database(format!("Failed to copy assignment to history: {}", e)))?;
+        let n = client.execute(
+            "DELETE FROM employee_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&assignment_id, &school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to hard delete assignment: {}", e)))?;
+        if n == 0 { return Err(AppError::NotFound("Employee form assignment not found".to_string())); }
+        Ok(())
+    }
+
     pub async fn complete_manual_pdf_upload(
         &self,
         assignment_id: Uuid,

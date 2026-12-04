@@ -28,6 +28,7 @@ use crate::models::employee::{
     ReviewEmployeeFormRequest, RevokeEmployeeFormAssignmentRequest,
     UpdateEmployeeFormMetadataRequest, UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
     ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMembersQuery,
+    HardDeleteEmployeeFormAssignmentRequest,
 };
 use crate::models::offer_letter::OfferLetterInviteRequest;
 use crate::models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery};
@@ -671,4 +672,14 @@ pub async fn get_school_members(
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
     let members = svc.get_school_members(q.school_id).await?;
     Ok(Json(serde_json::json!(members)))
+}
+
+pub async fn hard_delete_employee_form_assignment(
+    State(svc): State<Arc<EmployeeService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<HardDeleteEmployeeFormAssignmentRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    svc.hard_delete_form_assignment(id, body, &auth).await?;
+    Ok((StatusCode::OK, Json(serde_json::json!({ "message": "Assignment removed successfully" }))))
 }

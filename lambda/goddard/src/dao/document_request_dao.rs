@@ -152,6 +152,38 @@ impl DocumentRequestDao {
         Ok(rows.into_iter().map(|row|DocumentRecipient{id:row.get(0),name:row.get(1),email:row.get(2),classroom_name:row.get(3),is_assigned:row.get(4),recipient_type:row.get(5)}).collect())
     }
 
+    pub async fn revoke_assignment(&self, assignment_id: Uuid, actor_id: Uuid, reason: &str) -> ApiResult<()> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute(
+            "INSERT INTO document_request_assignment_history \
+             (original_id, document_request_id, school_id, enrollment_id, child_id, \
+              employee_id, admin_user_id, status, assigned_at, submitted_at, \
+              reviewed_at, reviewed_by, rejection_reason, created_at, updated_at, \
+              revoked_by, revoke_reason) \
+             SELECT id, document_request_id, school_id, enrollment_id, child_id, \
+                    employee_id, admin_user_id, status, assigned_at, submitted_at, \
+                    reviewed_at, reviewed_by, rejection_reason, created_at, updated_at, \
+                    $2, $3 \
+             FROM document_request_assignments WHERE id = $1",
+            &[&assignment_id, &actor_id, &reason],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute("UPDATE document_request_assignments SET latest_submission_id = NULL WHERE id = $1", &[&assignment_id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute("DELETE FROM document_submissions WHERE assignment_id = $1", &[&assignment_id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute("DELETE FROM document_audit_events WHERE assignment_id = $1", &[&assignment_id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let n = client.execute("DELETE FROM document_request_assignments WHERE id = $1", &[&assignment_id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+        if n == 0 { return Err(AppError::NotFound("Document assignment not found".into())); }
+        Ok(())
+    }
+
+    pub async fn assignment_audience(&self, assignment_id: Uuid) -> ApiResult<(Uuid, String)> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT a.school_id, r.audience FROM document_request_assignments a JOIN document_requests r ON r.id = a.document_request_id WHERE a.id = $1",
+            &[&assignment_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.ok_or_else(|| AppError::NotFound("Document assignment not found".into()))?;
+        Ok((row.get(0), row.get(1)))
+    }
+
     pub async fn update_request(&self, id: Uuid, body: &UpdateDocumentRequestBody) -> ApiResult<DocumentRequestSummary> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         if body.document_name.trim().is_empty() { return Err(AppError::Validation("Document name is required".into())); }

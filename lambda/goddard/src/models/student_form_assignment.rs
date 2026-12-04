@@ -242,3 +242,9 @@ pub struct AssignFormToClassStudentsResponse {
     pub successful: Vec<StudentFormAssignmentResponse>,
     pub failed: Vec<FailedAssignment>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct HardDeleteStudentFormAssignmentRequest {
+    pub school_id: Uuid,
+    pub reason: String,
+}

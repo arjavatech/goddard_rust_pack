@@ -409,3 +409,9 @@ pub struct SchoolMember {
 pub struct SchoolMembersQuery {
     pub school_id: Uuid,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct HardDeleteEmployeeFormAssignmentRequest {
+    pub school_id: Uuid,
+    pub reason: String,
+}

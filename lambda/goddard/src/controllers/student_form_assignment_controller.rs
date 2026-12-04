@@ -15,6 +15,7 @@ use crate::models::student_form_assignment::{
     DeleteStudentFormAssignmentQuery, DeleteStudentFormAssignmentResponse,
     BulkAssignFormRequest, BulkAssignFormResponse,
     ListByTemplateQuery, FormAssignmentDetailItem,
+    HardDeleteStudentFormAssignmentRequest,
 };
 use crate::models::student_form_assignment_review::UpdateApprovedMetadataRequest;
 use crate::services::StudentFormAssignmentService;
@@ -284,4 +285,14 @@ pub async fn list_form_assignments_by_template(
 ) -> Result<Json<Vec<FormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
     Ok(Json(service.list_by_template(&q).await?))
+}
+
+pub async fn hard_delete_student_form_assignment(
+    State(service): State<Arc<StudentFormAssignmentService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<HardDeleteStudentFormAssignmentRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    service.hard_delete(id, body, &auth).await?;
+    Ok((StatusCode::OK, Json(serde_json::json!({ "message": "Assignment removed successfully" }))))
 }

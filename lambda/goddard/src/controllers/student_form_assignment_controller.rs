@@ -56,21 +56,10 @@ pub async fn create_student_form_assignment(
 // Get All Student Form Assignments by School (Protected - School Context)
 pub async fn get_assignments_by_school(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    headers: HeaderMap,
+    Extension(_auth): Extension<AuthContext>,
     Query(query): Query<GetStudentFormAssignmentsQuery>,
 ) -> Result<Json<Vec<StudentFormAssignmentResponse>>, AppError> {
-
-    // Extract API key from X-API-Key header
-    let api_key = headers
-        .get("x-api-key")
-        .and_then(|h| h.to_str().ok())
-        .ok_or_else(|| {
-            println!("[ERROR] GET Assignments: Missing X-API-Key header");
-            AppError::Authentication("Missing X-API-Key header".to_string())
-        })?;
-
-    // Validate API key
-    service.validate_api_key(api_key).await?;
+    // Auth validated by jwt_or_api_key_admin_only middleware
 
     let assignments = service
         .get_assignments_by_school(query.school_id)

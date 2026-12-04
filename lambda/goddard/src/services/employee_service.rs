@@ -889,7 +889,7 @@ impl EmployeeService {
             ));
         }
 
-        let (total_active_employees, employees_already_assigned, newly_assigned) = self
+        let (total_active_staff, already_assigned, newly_assigned) = self
             .employee_form_assignment_dao
             .assign_template_to_school_employees(
                 req.school_id,
@@ -902,8 +902,8 @@ impl EmployeeService {
         Ok(AssignEmployeeFormToSchoolResponse {
             school_id: req.school_id,
             employee_form_template_id: req.employee_form_template_id,
-            total_active_employees,
-            employees_already_assigned,
+            total_active_staff,
+            already_assigned,
             newly_assigned,
         })
     }

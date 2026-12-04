@@ -176,6 +176,7 @@ pub struct DocumentAssignmentItem {
     pub child_id: Option<Uuid>,
     pub employee_id: Option<Uuid>,
     pub admin_user_id: Option<Uuid>,
+    pub assignee_type: Option<String>,
     pub parent_id: Option<Uuid>,
 }
 

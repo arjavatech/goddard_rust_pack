@@ -212,10 +212,15 @@ impl DocumentRequestDao {
                     &[&request_id, &now, &school_id]
                 ).await.map_err(|e| AppError::Database(e.to_string()))?
             } else {
-                client.execute(
+                let emp_count = client.execute(
                     "INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at) SELECT $1, e.school_id, e.id, $2, $2, $2 FROM employees e JOIN users u ON u.id=e.user_id WHERE e.school_id=$3 AND COALESCE(e.is_active,true)=true AND u.role != 'Admin' AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id) ON CONFLICT (document_request_id, employee_id) DO NOTHING",
                     &[&request_id, &now, &school_id]
-                ).await.map_err(|e| AppError::Database(e.to_string()))?
+                ).await.map_err(|e| AppError::Database(e.to_string()))?;
+                let admin_count = client.execute(
+                    "INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) SELECT $1, $3, u.id, $2, $2, $2 FROM users u WHERE u.school_id=$3 AND u.role='Admin' AND COALESCE(u.is_active,true)=true AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra JOIN employees e ON e.id=dra.employee_id WHERE dra.document_request_id=$1 AND e.user_id=u.id) ON CONFLICT DO NOTHING",
+                    &[&request_id, &now, &school_id]
+                ).await.map_err(|e| AppError::Database(e.to_string()))?;
+                emp_count + admin_count
             }
         } else {
             let ids = if audience == "student" {
@@ -267,7 +272,8 @@ impl DocumentRequestDao {
               COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name),
               p.first_name || ' ' || p.last_name,p.email,cl.name,COALESCE(u.email, au.email),a.submitted_at,a.reviewed_at,a.rejection_reason,a.latest_submission_id,s.original_file_name,s.content_type,s.file_size_bytes,
               (SELECT COUNT(*) FROM document_submissions ds WHERE ds.assignment_id=a.id),
-              a.form_academic_year,a.approved_form_name,a.child_id,a.employee_id,a.admin_user_id,c.parent_id
+              a.form_academic_year,a.approved_form_name,a.child_id,a.employee_id,a.admin_user_id,c.parent_id,
+              CASE WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role='Admin' THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END
               FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id
               LEFT JOIN children c ON c.id=a.child_id LEFT JOIN enrollments e ON e.id=a.enrollment_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN classrooms cl ON cl.id=e.classroom_id
               LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id
@@ -286,7 +292,7 @@ impl DocumentRequestDao {
     fn assignment(row: &Row) -> DocumentAssignmentItem { DocumentAssignmentItem {
         id:row.get(0),request_id:row.get(1),school_id:row.get(2),audience:row.get(3),document_name:row.get(4),instructions:row.get(5),due_date:row.get(6),request_status:row.get(7),status:row.get(8),derived_status:row.get(9),subject_name:row.get::<_,Option<String>>(10).unwrap_or_else(|| "Unknown recipient".into()),parent_name:row.get(11),parent_email:row.get(12),classroom_name:row.get(13),employee_email:row.get(14),submitted_at:row.get(15),reviewed_at:row.get(16),rejection_reason:row.get(17),latest_submission_id:row.get(18),latest_file_name:row.get(19),latest_content_type:row.get(20),latest_file_size_bytes:row.get(21),version_count:row.get(22),
         form_academic_year:row.try_get(23).ok().flatten(),approved_form_name:row.try_get(24).ok().flatten(),
-        child_id:row.try_get(25).ok().flatten(),employee_id:row.try_get(26).ok().flatten(),admin_user_id:row.try_get(27).ok().flatten(),parent_id:row.try_get(28).ok().flatten(),
+        child_id:row.try_get(25).ok().flatten(),employee_id:row.try_get(26).ok().flatten(),admin_user_id:row.try_get(27).ok().flatten(),parent_id:row.try_get(28).ok().flatten(),assignee_type:row.try_get(29).ok().flatten(),
     }}
 
     pub async fn assignment_access(&self, assignment_id: Uuid, user_id: Uuid, admin: bool) -> ApiResult<(Uuid,String,String)> {

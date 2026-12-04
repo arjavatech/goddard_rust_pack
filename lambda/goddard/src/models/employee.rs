@@ -284,8 +284,8 @@ pub struct AssignEmployeeFormToSchoolRequest {
 pub struct AssignEmployeeFormToSchoolResponse {
     pub school_id: Uuid,
     pub employee_form_template_id: Uuid,
-    pub total_active_employees: i64,
-    pub employees_already_assigned: i64,
+    pub total_active_staff: i64,
+    pub already_assigned: i64,
     pub newly_assigned: i64,
 }
 

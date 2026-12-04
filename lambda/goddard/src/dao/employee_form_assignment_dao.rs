@@ -146,7 +146,20 @@ impl EmployeeFormAssignmentDao {
             "INSERT INTO employee_form_assignments
              (id, school_id, employee_id, user_id, employee_form_template_id,
               assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1, NULL, $2, $3, 'manual', 'incomplete', $4, $5, NOW(), true, NOW(), NOW())
+             SELECT gen_random_uuid(), $1, NULL, $2, $3, 'manual', 'incomplete', $4, $5, NOW(), true, NOW(), NOW()
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM employee_form_assignments a
+                 WHERE a.school_id = $1
+                   AND a.employee_form_template_id = $3
+                   AND (a.is_active = true OR a.is_active IS NULL)
+                   AND (
+                       (a.user_id = $2 AND a.employee_id IS NULL)
+                       OR EXISTS (
+                           SELECT 1 FROM employees e
+                           WHERE e.id = a.employee_id AND e.user_id = $2
+                       )
+                   )
+             )
              ON CONFLICT DO NOTHING
              RETURNING id, school_id, employee_id, user_id, employee_form_template_id,
                        assignment_source, status, is_required, assigned_by, assigned_at,
@@ -159,15 +172,20 @@ impl EmployeeFormAssignmentDao {
             return Ok(Self::row_to_assignment(&row));
         }
 
-        // Conflict: admin already has this form assigned — fetch and return existing
+        // Conflict: admin already has this form assigned (via either path) — fetch and return existing
         let row = client.query_one(
-            "SELECT id, school_id, employee_id, user_id, employee_form_template_id,
-                    assignment_source, status, is_required, assigned_by, assigned_at,
-                    approved_by, approved_on, notes, recent_edit_link, recent_pdf_link,
-                    is_active, created_at, updated_at
-             FROM employee_form_assignments
-             WHERE user_id = $1 AND employee_id IS NULL AND employee_form_template_id = $2
-               AND school_id = $3 AND (is_active = true OR is_active IS NULL)
+            "SELECT a.id, a.school_id, a.employee_id, a.user_id, a.employee_form_template_id,
+                    a.assignment_source, a.status, a.is_required, a.assigned_by, a.assigned_at,
+                    a.approved_by, a.approved_on, a.notes, a.recent_edit_link, a.recent_pdf_link,
+                    a.is_active, a.created_at, a.updated_at
+             FROM employee_form_assignments a
+             WHERE a.school_id = $3
+               AND a.employee_form_template_id = $2
+               AND (a.is_active = true OR a.is_active IS NULL)
+               AND (
+                   (a.user_id = $1 AND a.employee_id IS NULL)
+                   OR EXISTS (SELECT 1 FROM employees e WHERE e.id = a.employee_id AND e.user_id = $1)
+               )
              LIMIT 1",
             &[&admin_user_id, &template_id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch existing admin form assignment: {}", e)))?;
@@ -213,22 +231,52 @@ impl EmployeeFormAssignmentDao {
             .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
 
         let total_row = transaction.query_one(
-            "SELECT COUNT(*) FROM employees WHERE school_id = $1 AND (is_active = true OR is_active IS NULL)",
+            "SELECT COUNT(*) FROM employees e JOIN users u ON u.id = e.user_id WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) AND u.role != 'Admin'",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count active employees: {}", e)))?;
         let total_active_employees: i64 = total_row.get(0);
 
+        let total_admin_row = transaction.query_one(
+            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role = 'Admin' AND COALESCE(is_active, true) = true",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count active admins: {}", e)))?;
+        let total_active_admins: i64 = total_admin_row.get(0);
+        let total_active_staff: i64 = total_active_employees + total_active_admins;
+
         let assigned_row = transaction.query_one(
             "SELECT COUNT(DISTINCT e.id)
              FROM employees e
+             JOIN users u ON u.id = e.user_id
              JOIN employee_form_assignments a ON a.employee_id = e.id
              WHERE e.school_id = $1
+               AND u.role != 'Admin'
                AND a.employee_form_template_id = $2
                AND (e.is_active = true OR e.is_active IS NULL)
                AND (a.is_active = true OR a.is_active IS NULL)",
             &[&school_id, &template_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count existing employee assignments: {}", e)))?;
         let employees_already_assigned: i64 = assigned_row.get(0);
+
+        let admin_assigned_row = transaction.query_one(
+            "SELECT COUNT(DISTINCT u.id)
+             FROM users u
+             WHERE u.school_id = $1
+               AND u.role = 'Admin'
+               AND COALESCE(u.is_active, true) = true
+               AND EXISTS (
+                   SELECT 1 FROM employee_form_assignments a
+                   WHERE a.school_id = $1
+                     AND a.employee_form_template_id = $2
+                     AND (a.is_active = true OR a.is_active IS NULL)
+                     AND (
+                         (a.user_id = u.id AND a.employee_id IS NULL)
+                         OR EXISTS (SELECT 1 FROM employees e WHERE e.id = a.employee_id AND e.user_id = u.id)
+                     )
+               )",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count assigned admins: {}", e)))?;
+        let admins_already_assigned: i64 = admin_assigned_row.get(0);
+        let already_assigned: i64 = employees_already_assigned + admins_already_assigned;
 
         let rows = transaction.query(
             "INSERT INTO employee_form_assignments
@@ -237,8 +285,10 @@ impl EmployeeFormAssignmentDao {
              SELECT gen_random_uuid(), e.school_id, e.id, e.user_id, $2,
                     'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
              FROM employees e
+             JOIN users u ON u.id = e.user_id
              WHERE e.school_id = $1
                AND (e.is_active = true OR e.is_active IS NULL)
+               AND u.role != 'Admin'
                AND NOT EXISTS (
                    SELECT 1 FROM employee_form_assignments a
                    WHERE a.employee_id = e.id
@@ -250,11 +300,42 @@ impl EmployeeFormAssignmentDao {
             &[&school_id, &template_id, &is_required, &assigned_by],
         ).await.map_err(|e| AppError::Database(format!("Failed to assign form to employees: {}", e)))?;
 
-        let newly_assigned = rows.len() as i64;
+        let newly_assigned_employees = rows.len() as i64;
+
+        // Also assign all active admins in the school atomically in the same transaction
+        let admin_rows = transaction.query(
+            "INSERT INTO employee_form_assignments
+             (id, school_id, employee_id, user_id, employee_form_template_id,
+              assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at)
+             SELECT gen_random_uuid(), $1, NULL, u.id, $2,
+                    'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
+             FROM users u
+             WHERE u.school_id = $1
+               AND u.role = 'Admin'
+               AND COALESCE(u.is_active, true) = true
+               AND NOT EXISTS (
+                   SELECT 1 FROM employee_form_assignments a
+                   WHERE a.school_id = $1
+                     AND a.employee_form_template_id = $2
+                     AND (a.is_active = true OR a.is_active IS NULL)
+                     AND (
+                         (a.user_id = u.id AND a.employee_id IS NULL)
+                         OR EXISTS (
+                             SELECT 1 FROM employees e
+                             WHERE e.id = a.employee_id AND e.user_id = u.id
+                         )
+                     )
+               )
+             ON CONFLICT DO NOTHING
+             RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(format!("Failed to assign form to admins: {}", e)))?;
+
+        let newly_assigned = newly_assigned_employees + admin_rows.len() as i64;
         transaction.commit().await
             .map_err(|e| AppError::Database(format!("Failed to commit employee form assignments: {}", e)))?;
 
-        Ok((total_active_employees, employees_already_assigned, newly_assigned))
+        Ok((total_active_staff, already_assigned, newly_assigned))
     }
 
     pub async fn get_assignments_by_employee(&self, employee_id: Uuid) -> Result<Vec<EmployeeFormAssignmentWithTemplate>, AppError> {

@@ -292,6 +292,42 @@ pub async fn bulk_add_secondary_parents(
     }
 }
 
+/// PATCH /children/:child_id/info
+/// Update child basic info (name, gender, DOB). Classroom uses the separate transfer flow.
+pub async fn update_child_info(
+    Extension(_auth): Extension<AuthContext>,
+    State(enrollment_service): State<Arc<EnrollmentService>>,
+    Path(child_id): Path<Uuid>,
+    Json(body): Json<crate::models::enrollment::UpdateChildInfoRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    enrollment_service.update_child_info(child_id, body).await?;
+    Ok(ResponseUtils::success(json!({ "message": "Child info updated successfully" })))
+}
+
+/// PATCH /parent/:parent_id
+/// Update parent basic info (name, phone, address, relation_type). Email is immutable.
+pub async fn update_parent(
+    Extension(_auth): Extension<AuthContext>,
+    State(enrollment_service): State<Arc<EnrollmentService>>,
+    Path(parent_id): Path<Uuid>,
+    Json(body): Json<crate::models::enrollment::UpdateParentRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    enrollment_service.update_parent(parent_id, body).await?;
+    Ok(ResponseUtils::success(json!({ "message": "Parent updated successfully" })))
+}
+
+/// POST /enrollments/:enrollment_id/secondary-parent
+/// Add a secondary parent to an existing enrollment. Creates & invites if new, links if existing.
+pub async fn add_secondary_parent(
+    Extension(_auth): Extension<AuthContext>,
+    State(enrollment_service): State<Arc<EnrollmentService>>,
+    Path(enrollment_id): Path<Uuid>,
+    Json(body): Json<crate::models::enrollment::AddSecondaryParentRequest>,
+) -> Result<(StatusCode, impl IntoResponse), AppError> {
+    let response = enrollment_service.add_secondary_parent(enrollment_id, body).await?;
+    Ok((StatusCode::CREATED, ResponseUtils::success(response)))
+}
+
 /// GET /enrollments/activate/:token
 /// Validates a 7-day invite token and 302-redirects the parent to a fresh Supabase signup URL.
 /// No authentication required — the token is the credential.

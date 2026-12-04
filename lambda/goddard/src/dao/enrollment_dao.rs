@@ -885,6 +885,8 @@ impl EnrollmentDao {
                 c.id as child_id,
                 c.first_name as child_first_name,
                 c.last_name as child_last_name,
+                c.gender as child_gender,
+                c.birth_date as child_dob,
                 c.status as child_status,
                 cl.name as class_name,
                 u.email as primary_email,
@@ -943,6 +945,8 @@ impl EnrollmentDao {
             child_id: row.get("child_id"),
             child_first_name: row.get("child_first_name"),
             child_last_name: row.get("child_last_name"),
+            child_gender: row.get("child_gender"),
+            child_dob: row.get("child_dob"),
             child_status: row.get("child_status"),
             class_name: row.get("class_name"),
             primary_email: row.get("primary_email"),
@@ -973,6 +977,8 @@ impl EnrollmentDao {
                 c.id as child_id,
                 c.first_name as child_first_name,
                 c.last_name as child_last_name,
+                c.gender as child_gender,
+                c.birth_date as child_dob,
                 c.status as child_status,
                 cl.name as class_name,
                 u.email as primary_email,
@@ -1014,6 +1020,8 @@ impl EnrollmentDao {
             child_id: row.get("child_id"),
             child_first_name: row.get("child_first_name"),
             child_last_name: row.get("child_last_name"),
+            child_gender: row.get("child_gender"),
+            child_dob: row.get("child_dob"),
             child_status: row.get("child_status"),
             class_name: row.get("class_name"),
             primary_email: row.get("primary_email"),
@@ -1316,6 +1324,31 @@ impl EnrollmentDao {
                 updated_at: row.get("updated_at"),
                 message: "Child status updated successfully".to_string(),
             })
+        }).await
+    }
+
+    pub async fn update_child_info(
+        &self,
+        child_id: Uuid,
+        school_id: Uuid,
+        first_name: Option<&str>,
+        last_name: Option<&str>,
+        gender: Option<&str>,
+        birth_date: Option<chrono::NaiveDate>,
+    ) -> ApiResult<()> {
+        self.execute_with_connection(|client| async move {
+            client.execute(
+                "UPDATE public.children \
+                 SET first_name = COALESCE($3, first_name), \
+                     last_name  = COALESCE($4, last_name), \
+                     gender     = COALESCE($5, gender), \
+                     birth_date = COALESCE($6, birth_date), \
+                     updated_at = NOW() \
+                 WHERE id = $1 AND school_id = $2",
+                &[&child_id, &school_id, &first_name, &last_name, &gender, &birth_date],
+            ).await
+            .map_err(|e| AppError::Database(format!("Failed to update child info: {}", e)))?;
+            Ok(())
         }).await
     }
 
@@ -1693,23 +1726,31 @@ impl EnrollmentDao {
         })
     }
 
-    /// Update enrollment classroom WITHOUT triggering transition (for sync)
+    /// Update enrollment classroom WITHOUT creating a class_transitions record (direct correction).
+    /// Uses SET LOCAL app.skip_transition = 'true' so the DB trigger skips the insert.
     pub async fn update_enrollment_classroom_direct(
         &self,
         enrollment_id: Uuid,
         new_classroom_id: Uuid,
     ) -> ApiResult<()> {
-        let query = "UPDATE enrollments
-                     SET classroom_id = $1, updated_at = NOW()
-                     WHERE id = $2";
+        self.execute_with_connection(|mut client| async move {
+            let tx = client.transaction().await
+                .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
 
-        let client = self.pool.get().await
-            .map_err(|e| AppError::Database(format!("Failed to get database connection: {}", e)))?;
+            tx.execute("SET LOCAL app.skip_transition = 'true'", &[]).await
+                .map_err(|e| AppError::Database(format!("Failed to set skip flag: {}", e)))?;
 
-        client.execute(query, &[&new_classroom_id, &enrollment_id]).await
-            .map_err(|e| AppError::Database(format!("Failed to update enrollment classroom: {}", e)))?;
+            tx.execute(
+                "UPDATE enrollments SET classroom_id = $1, updated_at = NOW() WHERE id = $2",
+                &[&new_classroom_id, &enrollment_id],
+            ).await
+                .map_err(|e| AppError::Database(format!("Failed to update enrollment classroom: {}", e)))?;
 
-        Ok(())
+            tx.commit().await
+                .map_err(|e| AppError::Database(format!("Failed to commit: {}", e)))?;
+
+            Ok(())
+        }).await
     }
 
     /// Store a 7-day invite token for any user (parent, admin, teacher, superadmin)
@@ -1816,6 +1857,56 @@ impl EnrollmentDao {
             ).await
             .map_err(|e| AppError::Database(format!("Failed to look up child by name: {}", e)))?;
             Ok(row.map(|r| r.get("id")))
+        }).await
+    }
+
+    pub async fn update_parent_full(
+        &self,
+        parent_id: Uuid,
+        school_id: Uuid,
+        first_name: Option<&str>,
+        last_name: Option<&str>,
+        phone_number: Option<&str>,
+        address: Option<&str>,
+        relation_type: Option<&str>,
+    ) -> ApiResult<()> {
+        self.execute_with_connection(|client| async move {
+            client.execute(
+                "UPDATE public.users \
+                 SET first_name    = COALESCE($3, first_name), \
+                     last_name     = COALESCE($4, last_name), \
+                     phone_number  = COALESCE($5, phone_number), \
+                     address       = COALESCE($6, address), \
+                     relation_type = COALESCE(UPPER($7), relation_type), \
+                     updated_at    = NOW() \
+                 WHERE id = $1 AND school_id = $2",
+                &[&parent_id, &school_id, &first_name, &last_name, &phone_number, &address, &relation_type],
+            ).await
+            .map_err(|e| AppError::Database(format!("Failed to update parent: {}", e)))?;
+            Ok(())
+        }).await
+    }
+
+    pub async fn get_child_info_by_enrollment(
+        &self,
+        enrollment_id: Uuid,
+        school_id: Uuid,
+    ) -> ApiResult<(Uuid, String)> {
+        self.execute_with_connection(|client| async move {
+            let row = client.query_opt(
+                "SELECT ch.id as child_id, u.email as primary_email \
+                 FROM enrollments e \
+                 JOIN children ch ON ch.id = e.child_id \
+                 JOIN users u ON u.id = ch.parent_id \
+                 WHERE e.id = $1 AND e.school_id = $2 AND e.is_active = true \
+                 LIMIT 1",
+                &[&enrollment_id, &school_id],
+            ).await
+            .map_err(|e| AppError::Database(format!("Failed to get enrollment info: {}", e)))?;
+            match row {
+                Some(r) => Ok((r.get("child_id"), r.get("primary_email"))),
+                None => Err(AppError::NotFound("Enrollment not found".to_string())),
+            }
         }).await
     }
 

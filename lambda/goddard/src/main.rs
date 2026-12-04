@@ -73,11 +73,11 @@ use controllers::{
         send_offer_letter, update_offer_letter,
     },
     enrollment_controller::{
-        activate_invite, activate_parent, add_child, bulk_add_secondary_parents,
+        activate_invite, activate_parent, add_child, add_secondary_parent, bulk_add_secondary_parents,
         bulk_import_families, bulk_promote_enrollments, create_parent_invite, deactivate_parent,
         edit_class_transition, get_class_based_enrollments, get_class_wise_count,
         get_enrollment_children_with_forms, get_parent_details_by_school, get_school_forms,
-        promote_enrollment, resend_parent_confirmation, update_child_status,
+        promote_enrollment, resend_parent_confirmation, update_child_info, update_child_status, update_parent,
     },
     expense_controller::{create_expense, delete_expense, list_expenses, update_expense},
     upload_controller::upload_image,
@@ -740,15 +740,25 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         )
         .route(
             "/parent/:parent_id",
-            delete(deactivate_parent).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            delete(deactivate_parent)
+                .patch(update_parent)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
             "/parent/:parent_id/activate",
             patch(activate_parent).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
+            "/enrollments/:enrollment_id/secondary-parent",
+            post(add_secondary_parent).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
             "/children/:child_id/status",
             patch(update_child_status).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/children/:child_id/info",
+            patch(update_child_info).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         // Class Transitions APIs (Admin JWT or API Key)
         .route(

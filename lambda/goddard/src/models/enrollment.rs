@@ -368,6 +368,8 @@ pub struct SchoolFormDetails {
     pub child_id: Uuid,
     pub child_first_name: String,
     pub child_last_name: String,
+    pub child_gender: Option<String>,
+    pub child_dob: Option<NaiveDate>,
     pub child_status: String,
     pub class_name: String,
     pub primary_email: String,
@@ -448,6 +450,18 @@ pub struct UpdateChildStatusResponse {
     pub status: String,
     pub updated_at: NaiveDateTime,
     pub message: String,
+}
+
+// Edit child basic info (name, gender, DOB, and optional direct classroom correction)
+#[derive(Debug, Deserialize)]
+pub struct UpdateChildInfoRequest {
+    pub school_id: Uuid,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub gender: Option<String>,
+    pub birth_date: Option<NaiveDate>,
+    pub enrollment_id: Option<Uuid>,
+    pub classroom_id: Option<Uuid>,
 }
 
 // ==========================================
@@ -630,4 +644,35 @@ pub struct BulkSecondaryParentError {
 pub struct BulkSecondaryParentResponse {
     pub processed: usize,
     pub row_errors: Vec<BulkSecondaryParentError>,
+}
+
+// Edit parent basic info (email is immutable — locked to Supabase auth)
+#[derive(Debug, Deserialize)]
+pub struct UpdateParentRequest {
+    pub school_id: Uuid,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub phone_number: Option<String>,
+    pub address: Option<String>,
+    pub relation_type: Option<String>,
+}
+
+// Add secondary parent to an existing enrollment
+#[derive(Debug, Deserialize)]
+pub struct AddSecondaryParentRequest {
+    pub school_id: Uuid,
+    pub first_name: String,
+    pub last_name: String,
+    pub email: String,
+    pub phone_number: Option<String>,
+    pub address: Option<String>,
+    pub relation_type: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AddSecondaryParentResponse {
+    pub secondary_parent_id: Uuid,
+    pub invite_sent: bool,
+    pub already_existed: bool,
+    pub message: String,
 }

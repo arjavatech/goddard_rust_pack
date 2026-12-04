@@ -588,6 +588,122 @@ impl EnrollmentService {
         })
     }
 
+    pub async fn update_parent(
+        &self,
+        parent_id: Uuid,
+        request: crate::models::enrollment::UpdateParentRequest,
+    ) -> ApiResult<()> {
+        if let Some(ref rt) = request.relation_type {
+            let upper = rt.to_uppercase();
+            if upper != "FATHER" && upper != "MOTHER" {
+                return Err(AppError::Validation(
+                    "relation_type must be 'FATHER' or 'MOTHER'".to_string(),
+                ));
+            }
+        }
+        self.enrollment_dao
+            .update_parent_full(
+                parent_id,
+                request.school_id,
+                request.first_name.as_deref(),
+                request.last_name.as_deref(),
+                request.phone_number.as_deref(),
+                request.address.as_deref(),
+                request.relation_type.as_deref(),
+            )
+            .await
+    }
+
+    pub async fn add_secondary_parent(
+        &self,
+        enrollment_id: Uuid,
+        request: crate::models::enrollment::AddSecondaryParentRequest,
+    ) -> ApiResult<crate::models::enrollment::AddSecondaryParentResponse> {
+        // Validate relation_type
+        if let Some(ref rt) = request.relation_type {
+            let upper = rt.to_uppercase();
+            if upper != "FATHER" && upper != "MOTHER" {
+                return Err(AppError::Validation(
+                    "relation_type must be 'FATHER' or 'MOTHER'".to_string(),
+                ));
+            }
+        }
+
+        // Get child_id and primary parent email from enrollment
+        let (child_id, primary_email) = self.enrollment_dao
+            .get_child_info_by_enrollment(enrollment_id, request.school_id)
+            .await?;
+
+        // Block duplicate with primary parent
+        if request.email.to_lowercase() == primary_email.to_lowercase() {
+            return Err(AppError::Validation(
+                "Secondary parent email cannot be the same as the primary parent email".to_string(),
+            ));
+        }
+
+        // Check if parent with this email already exists in the school
+        let existing = self.enrollment_dao
+            .get_parent_by_email_and_school(&request.email, request.school_id)
+            .await?;
+
+        let (secondary_parent_id, invite_sent, already_existed) = if let Some(existing_user) = existing {
+            // Parent already in school — just link them, no new invite
+            (existing_user.id, false, true)
+        } else {
+            // New parent — create auth user, DB record, and send invite
+            let auth_result = self.create_auth_user(
+                &request.email,
+                request.school_id,
+                &request.first_name,
+                &request.last_name,
+                "Parent",
+                request.phone_number.as_deref(),
+            ).await?;
+
+            // Wait for DB trigger to create the users row
+            tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+
+            let mut new_user = self.enrollment_dao
+                .get_parent_by_id(auth_result.auth_user_id, request.school_id)
+                .await?;
+
+            // Update optional fields if provided
+            if request.phone_number.is_some() || request.address.is_some() || request.relation_type.is_some() {
+                self.enrollment_dao.update_parent_optional_fields(
+                    new_user.id,
+                    request.address.as_deref(),
+                    request.phone_number.as_deref(),
+                    request.relation_type.as_deref().map(|s| s.to_uppercase()).as_deref(),
+                ).await.ok();
+                new_user.phone_number = request.phone_number.clone().or(new_user.phone_number);
+                new_user.address = request.address.clone().or(new_user.address);
+                new_user.relation_type = request.relation_type.clone().or(new_user.relation_type);
+            }
+
+            (new_user.id, auth_result.email_sent, false)
+        };
+
+        // Link secondary parent to child
+        self.enrollment_dao
+            .set_child_secondary_parent(child_id, secondary_parent_id)
+            .await?;
+
+        let message = if already_existed {
+            format!("{} already has an account and has been linked as secondary parent", request.email)
+        } else if invite_sent {
+            format!("Secondary parent created and invite email sent to {}", request.email)
+        } else {
+            format!("Secondary parent created for {} (email delivery pending)", request.email)
+        };
+
+        Ok(crate::models::enrollment::AddSecondaryParentResponse {
+            secondary_parent_id,
+            invite_sent,
+            already_existed,
+            message,
+        })
+    }
+
     pub async fn add_child(&self, request: AddChildRequest) -> ApiResult<AddChildResponse> {
         // Step 1: Verify parent exists and get parent details
         let parent_user = self.enrollment_dao.get_parent_by_id(request.parent_id, request.school_id).await?;
@@ -1043,6 +1159,41 @@ impl EnrollmentService {
     }
 
     // Update child status (admin only - no validation, accepts any status value)
+    pub async fn update_child_info(
+        &self,
+        child_id: Uuid,
+        request: crate::models::enrollment::UpdateChildInfoRequest,
+    ) -> ApiResult<()> {
+        if let Some(ref g) = request.gender {
+            let g_lower = g.to_lowercase();
+            if g_lower != "male" && g_lower != "female" && g_lower != "other" {
+                return Err(AppError::Validation(
+                    "gender must be 'male', 'female', or 'other'".to_string(),
+                ));
+            }
+        }
+        let gender_lower = request.gender.as_deref().map(|g| g.to_lowercase());
+        self.enrollment_dao
+            .update_child_info(
+                child_id,
+                request.school_id,
+                request.first_name.as_deref(),
+                request.last_name.as_deref(),
+                gender_lower.as_deref(),
+                request.birth_date,
+            )
+            .await?;
+
+        // Direct classroom correction (no transition record — for wrong enrollment fixes)
+        if let (Some(enrollment_id), Some(classroom_id)) = (request.enrollment_id, request.classroom_id) {
+            self.enrollment_dao
+                .update_enrollment_classroom_direct(enrollment_id, classroom_id)
+                .await?;
+        }
+
+        Ok(())
+    }
+
     pub async fn update_child_status(&self, child_id: Uuid, request: crate::models::enrollment::UpdateChildStatusRequest) -> ApiResult<crate::models::enrollment::UpdateChildStatusResponse> {
         let response = self.enrollment_dao.update_child_status(child_id, &request.status).await?;
 

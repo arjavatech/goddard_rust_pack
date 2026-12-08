@@ -996,3 +996,23 @@ pub fn conference_reminder_html(
     );
     render_shell(accent, &headline, &preheader, &body, "")
 }
+
+pub fn document_expiry_reminder_html(
+    recipient_name: &str,
+    documents_html: &str,
+    login_url: &str,
+) -> String {
+    let accent = "#b45309";
+    let headline = "Document expiry — action required";
+    let preheader = "One or more of your documents will expire soon. Please upload an updated copy.";
+    let cta = cta_button("Upload Updated Document", login_url, accent);
+    let body = format!(
+        r#"<p>Dear <strong>{recipient_name}</strong>,</p>
+          <p>The following document(s) are expiring soon or have already expired. Please upload a renewed copy at your earliest convenience.</p>
+          {documents_html}
+          <p style="margin-top:20px;">Log in to upload updated documents before the expiry date to avoid any disruption.</p>
+          {cta}
+          <p style="margin-top:16px;color:#666;font-size:14px;">If you have questions, please contact your school management team.</p>"#,
+    );
+    render_shell(accent, headline, preheader, &body, "")
+}

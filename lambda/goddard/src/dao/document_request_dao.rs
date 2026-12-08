@@ -27,9 +27,9 @@ impl DocumentRequestDao {
             return Err(AppError::Conflict("A document request with this name already exists for this audience".to_string()));
         }
         let row = transaction.query_one(
-            "INSERT INTO document_requests (school_id, audience, target_scope, document_name, instructions, due_date, status, created_by, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,'draft',$7,$8,$8) RETURNING id",
-            &[&request.school_id, &request.audience, &request.target, &request.document_name, &request.instructions, &request.due_date, &actor_id, &local_now]
+            "INSERT INTO document_requests (school_id, audience, target_scope, document_name, instructions, due_date, validity_period_value, validity_period_unit, expiry_reminder_days, status, created_by, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',$10,$11,$11) RETURNING id",
+            &[&request.school_id, &request.audience, &request.target, &request.document_name, &request.instructions, &request.due_date, &request.validity_period_value, &request.validity_period_unit, &request.expiry_reminder_days, &actor_id, &local_now]
         ).await.map_err(|e| AppError::Database(format!("Failed to create document request: {}", e)))?;
         let request_id: Uuid = row.get(0);
         transaction.execute("INSERT INTO document_audit_events (school_id, document_request_id, event_type, actor_id, created_at) VALUES ($1,$2,'created',$3,$4)", &[&request.school_id, &request_id, &actor_id, &local_now]).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -91,7 +91,8 @@ impl DocumentRequestDao {
         let rows = client.query(
             "SELECT r.id,r.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,r.published_at,
                     COUNT(a.id) FILTER (WHERE a.status='submitted'), COUNT(a.id) FILTER (WHERE a.status='pending'),
-                    COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id)
+                    COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id),
+                    r.validity_period_months, r.expiry_reminder_days
              FROM document_requests r LEFT JOIN document_request_assignments a ON a.document_request_id=r.id
              WHERE r.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::text IS NULL OR r.status=$3)
                AND ($4::text IS NULL OR r.document_name ILIKE '%' || $4 || '%')
@@ -188,8 +189,8 @@ impl DocumentRequestDao {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         if body.document_name.trim().is_empty() { return Err(AppError::Validation("Document name is required".into())); }
         let affected = client.execute(
-            "UPDATE document_requests SET document_name=$3, instructions=$4, due_date=$5, updated_at=NOW() WHERE id=$1 AND school_id=$2",
-            &[&id, &body.school_id, &body.document_name, &body.instructions, &body.due_date]
+            "UPDATE document_requests SET document_name=$3, instructions=$4, due_date=$5, validity_period_value=COALESCE($6,validity_period_value), validity_period_unit=COALESCE($7,validity_period_unit), expiry_reminder_days=COALESCE($8,expiry_reminder_days), updated_at=NOW() WHERE id=$1 AND school_id=$2",
+            &[&id, &body.school_id, &body.document_name, &body.instructions, &body.due_date, &body.validity_period_value, &body.validity_period_unit, &body.expiry_reminder_days]
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         if affected == 0 { return Err(AppError::NotFound("Document request not found".into())); }
         self.get_request_summary(id).await
@@ -252,7 +253,8 @@ impl DocumentRequestDao {
         let row = client.query_one(
             "SELECT r.id,r.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,r.published_at,
                     COUNT(a.id) FILTER (WHERE a.status='submitted'), COUNT(a.id) FILTER (WHERE a.status='pending'),
-                    COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id)
+                    COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id),
+                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days
              FROM document_requests r LEFT JOIN document_request_assignments a ON a.document_request_id=r.id WHERE r.id=$1 GROUP BY r.id", &[&request_id]
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(Self::summary(&row))
@@ -260,6 +262,9 @@ impl DocumentRequestDao {
 
     fn summary(row: &Row) -> DocumentRequestSummary { DocumentRequestSummary {
         id: row.get(0), school_id: row.get(1), audience: row.get(2), document_name: row.get(3), instructions: row.get(4), due_date: row.get(5), status: row.get(6), published_at: row.get(7), submitted: row.get(8), pending: row.get(9), approved: row.get(10), rejected: row.get(11), total: row.get(12),
+        validity_period_value: row.try_get(13).ok().flatten(),
+        validity_period_unit: row.try_get(14).ok().flatten(),
+        expiry_reminder_days: row.try_get(15).ok().flatten(),
     }}
 
     pub async fn list_assignments(&self, query: &DocumentAssignmentQuery, recipient_user_id: Option<Uuid>, submitted_only: bool) -> ApiResult<PagedDocumentAssignments> {
@@ -273,7 +278,20 @@ impl DocumentRequestDao {
               p.first_name || ' ' || p.last_name,p.email,cl.name,COALESCE(u.email, au.email),a.submitted_at,a.reviewed_at,a.rejection_reason,a.latest_submission_id,s.original_file_name,s.content_type,s.file_size_bytes,
               (SELECT COUNT(*) FROM document_submissions ds WHERE ds.assignment_id=a.id),
               a.form_academic_year,a.approved_form_name,a.child_id,a.employee_id,a.admin_user_id,c.parent_id,
-              CASE WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role='Admin' THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END
+              CASE WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role='Admin' THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END,
+              r.validity_period_value,
+              r.validity_period_unit,
+              a.document_issued_on,
+              a.document_expires_on,
+              CASE
+                WHEN a.document_expires_on IS NULL THEN NULL
+                WHEN a.document_expires_on < school_local_now(a.school_id)::date THEN 'expired'
+                WHEN a.document_expires_on = school_local_now(a.school_id)::date THEN 'expiring_today'
+                WHEN a.document_expires_on <= school_local_now(a.school_id)::date + INTERVAL '1 day' THEN 'expiring_tomorrow'
+                WHEN a.document_expires_on <= school_local_now(a.school_id)::date + INTERVAL '2 days' THEN 'expiring_in_2_days'
+                WHEN a.document_expires_on <= school_local_now(a.school_id)::date + (COALESCE(r.expiry_reminder_days,14) || ' days')::INTERVAL THEN 'expiring_soon'
+                ELSE 'valid'
+              END AS expiry_status
               FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id
               LEFT JOIN children c ON c.id=a.child_id LEFT JOIN enrollments e ON e.id=a.enrollment_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN classrooms cl ON cl.id=e.classroom_id
               LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id
@@ -293,6 +311,7 @@ impl DocumentRequestDao {
         id:row.get(0),request_id:row.get(1),school_id:row.get(2),audience:row.get(3),document_name:row.get(4),instructions:row.get(5),due_date:row.get(6),request_status:row.get(7),status:row.get(8),derived_status:row.get(9),subject_name:row.get::<_,Option<String>>(10).unwrap_or_else(|| "Unknown recipient".into()),parent_name:row.get(11),parent_email:row.get(12),classroom_name:row.get(13),employee_email:row.get(14),submitted_at:row.get(15),reviewed_at:row.get(16),rejection_reason:row.get(17),latest_submission_id:row.get(18),latest_file_name:row.get(19),latest_content_type:row.get(20),latest_file_size_bytes:row.get(21),version_count:row.get(22),
         form_academic_year:row.try_get(23).ok().flatten(),approved_form_name:row.try_get(24).ok().flatten(),
         child_id:row.try_get(25).ok().flatten(),employee_id:row.try_get(26).ok().flatten(),admin_user_id:row.try_get(27).ok().flatten(),parent_id:row.try_get(28).ok().flatten(),assignee_type:row.try_get(29).ok().flatten(),
+        validity_period_value:row.try_get(30).ok().flatten(),validity_period_unit:row.try_get(31).ok().flatten(),document_issued_on:row.try_get(32).ok().flatten(),document_expires_on:row.try_get(33).ok().flatten(),expiry_status:row.try_get(34).ok().flatten(),
     }}
 
     pub async fn assignment_access(&self, assignment_id: Uuid, user_id: Uuid, admin: bool) -> ApiResult<(Uuid,String,String)> {
@@ -342,11 +361,11 @@ impl DocumentRequestDao {
             if audience == "student" {
                 for (name_index, email_index) in [(8, 9), (10, 11)] {
                     if let Some(email) = row.get::<_, Option<String>>(email_index).filter(|email| !email.trim().is_empty()) {
-                        reminders.push(DocumentReminder { assignment_id, audience: audience.clone(), recipient_email: email, recipient_name: row.get::<_, Option<String>>(name_index).unwrap_or_else(|| "Parent".to_string()), subject_name: subject_name.clone(), classroom_name: classroom_name.clone(), document_name: document_name.clone(), due_date, rejection_reason: rejection_reason.clone(), is_overdue });
+                        reminders.push(DocumentReminder { assignment_id, audience: audience.clone(), recipient_email: email, recipient_name: row.get::<_, Option<String>>(name_index).unwrap_or_else(|| "Parent".to_string()), subject_name: subject_name.clone(), classroom_name: classroom_name.clone(), document_name: document_name.clone(), due_date, rejection_reason: rejection_reason.clone(), is_overdue, expires_on: None, is_expiry_reminder: false });
                     }
                 }
             } else if let Some(email) = row.get::<_, Option<String>>(13).filter(|email| !email.trim().is_empty()) {
-                reminders.push(DocumentReminder { assignment_id, audience, recipient_email: email, recipient_name: row.get::<_, Option<String>>(12).unwrap_or_else(|| subject_name.clone()), subject_name, classroom_name, document_name, due_date, rejection_reason, is_overdue });
+                reminders.push(DocumentReminder { assignment_id, audience, recipient_email: email, recipient_name: row.get::<_, Option<String>>(12).unwrap_or_else(|| subject_name.clone()), subject_name, classroom_name, document_name, due_date, rejection_reason, is_overdue, expires_on: None, is_expiry_reminder: false });
             }
         }
         Ok(reminders)
@@ -436,4 +455,124 @@ impl DocumentRequestDao {
     pub async fn file_key(&self, submission_id:Uuid)->ApiResult<(Uuid,String)> { let client=self.pool.get().await.map_err(|e|AppError::Database(e.to_string()))?; let row=client.query_one("SELECT school_id,storage_key FROM document_submissions WHERE id=$1",&[&submission_id]).await.map_err(|e|AppError::Database(e.to_string()))?; Ok((row.get(0),row.get(1))) }
     pub async fn submission_assignment(&self, submission_id:Uuid)->ApiResult<Uuid>{let client=self.pool.get().await.map_err(|e|AppError::Database(e.to_string()))?;Ok(client.query_one("SELECT assignment_id FROM document_submissions WHERE id=$1",&[&submission_id]).await.map_err(|e|AppError::Database(e.to_string()))?.get(0))}
     pub async fn history(&self,assignment_id:Uuid)->ApiResult<Vec<DocumentAuditEvent>>{let client=self.pool.get().await.map_err(|e|AppError::Database(e.to_string()))?;let rows=client.query("SELECT a.id,a.event_type,COALESCE(u.first_name || ' ' || u.last_name,u.email),a.reason,a.created_at FROM document_audit_events a LEFT JOIN users u ON u.id=a.actor_id WHERE a.assignment_id=$1 ORDER BY a.created_at DESC",&[&assignment_id]).await.map_err(|e|AppError::Database(e.to_string()))?;Ok(rows.iter().map(|r|DocumentAuditEvent{id:r.get(0),event_type:r.get(1),actor_name:r.get(2),reason:r.get(3),created_at:r.get(4)}).collect())}
+
+    pub async fn set_assignment_expiry(&self, assignment_id: Uuid, school_id: Uuid, issued_on: chrono::NaiveDate, expires_on: Option<chrono::NaiveDate>) -> ApiResult<DocumentAssignmentItem> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let now: chrono::NaiveDateTime = Self::local_now(&client, school_id).await?;
+        client.execute(
+            "UPDATE document_request_assignments dra
+             SET document_issued_on = $3,
+                 document_expires_on = COALESCE($4,
+                   CASE WHEN dr.validity_period_value IS NOT NULL
+                        THEN ($3::date + (dr.validity_period_value || ' ' || COALESCE(dr.validity_period_unit,'months'))::INTERVAL)::date
+                   END),
+                 updated_at = $5
+             FROM document_requests dr
+             WHERE dra.id = $1 AND dra.school_id = $2 AND dr.id = dra.document_request_id",
+            &[&assignment_id, &school_id, &issued_on, &expires_on, &now],
+        ).await.map_err(|e| AppError::Database(format!("Failed to set document expiry: {}", e)))?;
+        client.execute(
+            "INSERT INTO document_audit_events (school_id, document_request_id, assignment_id, event_type, metadata, created_at)
+             SELECT school_id, document_request_id, id, 'expiry_set',
+                    jsonb_build_object('issued_on', $3::text, 'expires_on', document_expires_on::text), $4
+             FROM document_request_assignments WHERE id = $1",
+            &[&assignment_id, &school_id, &issued_on, &now],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        self.assignment_by_id(assignment_id).await
+    }
+
+    pub async fn get_expiring_assignments(&self, school_id: Uuid, audience: Option<&str>) -> ApiResult<ExpiringAssignmentsResponse> {
+        let query = DocumentAssignmentQuery {
+            school_id,
+            audience: audience.map(|s| s.to_string()),
+            request_id: None,
+            assignment_id: None,
+            status: Some("approved".to_string()),
+            search: None,
+            page: Some(1),
+            limit: Some(1000),
+        };
+        let all = self.list_assignments(&query, None, false).await?;
+        let mut expired = vec![];
+        let mut expiring_today = vec![];
+        let mut expiring_tomorrow = vec![];
+        let mut expiring_in_2_days = vec![];
+        let mut expiring_soon = vec![];
+        for item in all.items {
+            if item.document_expires_on.is_none() { continue; }
+            match item.expiry_status.as_deref() {
+                Some("expired") => expired.push(item),
+                Some("expiring_today") => expiring_today.push(item),
+                Some("expiring_tomorrow") => expiring_tomorrow.push(item),
+                Some("expiring_in_2_days") => expiring_in_2_days.push(item),
+                Some("expiring_soon") => expiring_soon.push(item),
+                _ => {}
+            }
+        }
+        Ok(ExpiringAssignmentsResponse { expired, expiring_today, expiring_tomorrow, expiring_in_2_days, expiring_soon })
+    }
+
+    pub async fn reminders_for_expiring(&self, school_id: Uuid, assignment_ids: &[Uuid]) -> ApiResult<Vec<DocumentReminder>> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let rows = client.query(
+            "SELECT a.id, r.audience, r.document_name, r.due_date, a.rejection_reason,
+                    false::bool,
+                    COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name), cl.name,
+                    p.first_name || ' ' || p.last_name, p.email,
+                    sp.first_name || ' ' || sp.last_name, sp.email,
+                    COALESCE(u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name),
+                    COALESCE(u.email, au.email),
+                    a.document_expires_on
+             FROM document_request_assignments a
+             JOIN document_requests r ON r.id=a.document_request_id
+             LEFT JOIN children c ON c.id=a.child_id
+             LEFT JOIN enrollments e ON e.id=a.enrollment_id
+             LEFT JOIN classrooms cl ON cl.id=e.classroom_id
+             LEFT JOIN users p ON p.id=c.parent_id
+             LEFT JOIN users sp ON sp.id=c.secondary_parent_id
+             LEFT JOIN employees emp ON emp.id=a.employee_id
+             LEFT JOIN users u ON u.id=emp.user_id
+             LEFT JOIN users au ON au.id=a.admin_user_id
+             WHERE a.school_id=$1 AND a.id = ANY($2)",
+            &[&school_id, &assignment_ids],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let mut reminders = Vec::new();
+        for row in rows {
+            let assignment_id: Uuid = row.get(0);
+            let audience: String = row.get(1);
+            let document_name: String = row.get(2);
+            let due_date: Option<chrono::NaiveDate> = row.get(3);
+            let rejection_reason: Option<String> = row.get(4);
+            let is_overdue: bool = row.get(5);
+            let subject_name: String = row.get::<_, Option<String>>(6).unwrap_or_else(|| "Recipient".to_string());
+            let classroom_name: Option<String> = row.get(7);
+            let expires_on: Option<chrono::NaiveDate> = row.get(14);
+            if audience == "student" {
+                for (name_index, email_index) in [(8usize, 9usize), (10usize, 11usize)] {
+                    if let Some(email) = row.get::<_, Option<String>>(email_index).filter(|e| !e.trim().is_empty()) {
+                        reminders.push(DocumentReminder { assignment_id, audience: audience.clone(), recipient_email: email, recipient_name: row.get::<_, Option<String>>(name_index).unwrap_or_else(|| "Parent".to_string()), subject_name: subject_name.clone(), classroom_name: classroom_name.clone(), document_name: document_name.clone(), due_date, rejection_reason: rejection_reason.clone(), is_overdue, expires_on, is_expiry_reminder: true });
+                    }
+                }
+            } else if let Some(email) = row.get::<_, Option<String>>(13).filter(|e| !e.trim().is_empty()) {
+                reminders.push(DocumentReminder { assignment_id, audience, recipient_email: email, recipient_name: row.get::<_, Option<String>>(12).unwrap_or_else(|| subject_name.clone()), subject_name, classroom_name, document_name, due_date, rejection_reason, is_overdue, expires_on, is_expiry_reminder: true });
+            }
+        }
+        Ok(reminders)
+    }
+
+    pub async fn record_expiry_reminders(&self, assignment_ids: &[Uuid], actor_id: Uuid) -> ApiResult<()> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute(
+            "UPDATE document_request_assignments SET expiry_reminder_sent_at = NOW() WHERE id = ANY($1)",
+            &[&assignment_ids],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute(
+            "INSERT INTO document_audit_events (school_id, document_request_id, assignment_id, event_type, actor_id, created_at)
+             SELECT a.school_id, a.document_request_id, a.id, 'expiry_reminder_sent', $2, school_local_now(a.school_id)
+             FROM document_request_assignments a WHERE a.id = ANY($1)",
+            &[&assignment_ids, &actor_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
 }

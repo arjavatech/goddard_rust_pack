@@ -96,6 +96,24 @@ impl DocumentRequestService {
     }
     pub async fn file_url(&self,submission_id:Uuid,user:Uuid,admin:bool,download:bool)->ApiResult<FileAccessResponse>{let assignment=self.dao.submission_assignment(submission_id).await?;self.dao.assignment_access(assignment,user,admin).await?;let(_,key)=self.dao.file_key(submission_id).await?;Ok(FileAccessResponse{url:self.uploads.create_document_access_url(&key,download,None).await?,expires_in_seconds:300})}
     pub async fn history(&self,assignment_id:Uuid,user:Uuid,admin:bool)->ApiResult<Vec<DocumentAuditEvent>>{self.dao.assignment_access(assignment_id,user,admin).await?;self.dao.history(assignment_id).await}
+    pub async fn set_expiry(&self, assignment_id: Uuid, school_id: Uuid, req: SetDocumentExpiryRequest) -> ApiResult<DocumentAssignmentItem> {
+        self.dao.set_assignment_expiry(assignment_id, school_id, req.issued_on, req.expires_on).await
+    }
+
+    pub async fn get_expiring_assignments(&self, school_id: Uuid, audience: Option<&str>) -> ApiResult<ExpiringAssignmentsResponse> {
+        self.dao.get_expiring_assignments(school_id, audience).await
+    }
+
+    pub async fn send_expiry_reminders(&self, school_id: Uuid, assignment_ids: Vec<Uuid>, actor: Uuid) -> ApiResult<BulkEmailResponse> {
+        if assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one assignment".into())); }
+        let reminders = self.dao.reminders_for_expiring(school_id, &assignment_ids).await?;
+        if reminders.is_empty() { return Err(AppError::Validation("No selected assignments are eligible for an expiry reminder".into())); }
+        let eligible_ids = reminders.iter().map(|r| r.assignment_id).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>();
+        let result = self.email.send_bulk_document_expiry_reminders(reminders).await?;
+        self.dao.record_expiry_reminders(&eligible_ids, actor).await?;
+        Ok(result)
+    }
+
     pub async fn revoke_assignment(&self, assignment_id: Uuid, reason: &str, auth: &AuthContext) -> ApiResult<()> {
         use crate::models::admin_permission::{STUDENT_DOCUMENTS, EMPLOYEE_DOCUMENTS, MANAGE_PARENTS, MANAGE_EMPLOYEES};
         use crate::models::schema::UserRole;

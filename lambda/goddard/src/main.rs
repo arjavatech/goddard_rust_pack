@@ -44,6 +44,7 @@ use controllers::{
         list_document_assignments, list_document_requests, my_document_assignments,
         publish_document_request, review_document_assignment, send_document_reminders,
         update_document_metadata, update_document_request, revoke_document_assignment,
+        set_document_expiry, get_expiring_assignments, send_document_expiry_reminders,
     },
     email_controller::send_bulk_form_reminders,
     help_center_controller::submit_help_message,
@@ -987,6 +988,21 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/document-assignments/:id/revoke",
             delete(revoke_document_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/:id/expiry",
+            patch(set_document_expiry)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/expiring",
+            get(get_expiring_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/expiry-reminders",
+            post(send_document_expiry_reminders)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(document_request_service)

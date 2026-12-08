@@ -9,6 +9,9 @@ pub struct CreateDocumentRequest {
     pub document_name: String,
     pub instructions: Option<String>,
     pub due_date: Option<NaiveDate>,
+    pub validity_period_value: Option<i32>,
+    pub validity_period_unit: Option<String>,
+    pub expiry_reminder_days: Option<i32>,
     pub target: String,
     pub child_ids: Option<Vec<Uuid>>,
     pub employee_ids: Option<Vec<Uuid>>,
@@ -54,6 +57,8 @@ pub struct DocumentReminder {
     pub due_date: Option<NaiveDate>,
     pub rejection_reason: Option<String>,
     pub is_overdue: bool,
+    pub expires_on: Option<NaiveDate>,
+    pub is_expiry_reminder: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -73,6 +78,9 @@ pub struct UpdateDocumentRequestBody {
     pub document_name: String,
     pub instructions: Option<String>,
     pub due_date: Option<NaiveDate>,
+    pub validity_period_value: Option<i32>,
+    pub validity_period_unit: Option<String>,
+    pub expiry_reminder_days: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +145,9 @@ pub struct DocumentRequestSummary {
     pub document_name: String,
     pub instructions: Option<String>,
     pub due_date: Option<NaiveDate>,
+    pub validity_period_value: Option<i32>,
+    pub validity_period_unit: Option<String>,
+    pub expiry_reminder_days: Option<i32>,
     pub status: String,
     pub published_at: Option<NaiveDateTime>,
     pub submitted: i64,
@@ -178,6 +189,11 @@ pub struct DocumentAssignmentItem {
     pub admin_user_id: Option<Uuid>,
     pub assignee_type: Option<String>,
     pub parent_id: Option<Uuid>,
+    pub validity_period_value: Option<i32>,
+    pub validity_period_unit: Option<String>,
+    pub document_issued_on: Option<NaiveDate>,
+    pub document_expires_on: Option<NaiveDate>,
+    pub expiry_status: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -210,4 +226,26 @@ pub struct DocumentAuditEvent {
 #[derive(Debug, Deserialize)]
 pub struct RevokeDocumentAssignmentRequest {
     pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SetDocumentExpiryRequest {
+    pub school_id: Uuid,
+    pub issued_on: NaiveDate,
+    pub expires_on: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ExpiringAssignmentsResponse {
+    pub expired: Vec<DocumentAssignmentItem>,
+    pub expiring_today: Vec<DocumentAssignmentItem>,
+    pub expiring_tomorrow: Vec<DocumentAssignmentItem>,
+    pub expiring_in_2_days: Vec<DocumentAssignmentItem>,
+    pub expiring_soon: Vec<DocumentAssignmentItem>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ExpiringAssignmentsQuery {
+    pub school_id: Uuid,
+    pub audience: Option<String>,
 }

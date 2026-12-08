@@ -335,6 +335,60 @@ impl EmailService {
         Ok(BulkEmailResponse { total_sent, total_failed: 0, failed_emails: Vec::new(), message: format!("{} reminder email(s) accepted for delivery, covering {} document assignment(s)", total_sent, reminder_rows) })
     }
 
+    pub async fn send_bulk_document_expiry_reminders(&self, reminders: Vec<DocumentReminder>) -> ApiResult<BulkEmailResponse> {
+        let reminder_rows = reminders.len();
+        let mut groups: BTreeMap<String, DocumentReminderGroup> = BTreeMap::new();
+        for reminder in reminders {
+            let email = reminder.recipient_email.trim().to_lowercase();
+            if email.is_empty() { continue; }
+            let group = groups.entry(email).or_default();
+            if group.recipient_name.is_empty() { group.recipient_name = reminder.recipient_name.trim().to_string(); }
+            group.reminders.push(reminder);
+        }
+        if groups.is_empty() { return Err(AppError::Validation("No recipient email addresses are available for the selected assignments".into())); }
+
+        let recipients = groups.into_iter().map(|(email, group)| {
+            let name = if group.recipient_name.is_empty() { "Recipient".to_string() } else { group.recipient_name };
+            let documents_html = Self::render_document_expiry_reminders(&group.reminders);
+            BatchRecipient { address: email, name: name.clone(), merge_info: serde_json::json!({
+                "recipient_name": email_templates::html_escape(&name),
+                "documents_html": documents_html,
+            }) }
+        }).collect::<Vec<_>>();
+        let total_sent = recipients.len();
+        let html = email_templates::document_expiry_reminder_html("{{recipient_name}}", "{{documents_html}}", &parent_dashboard_url());
+        self.provider.send_batch("Action Required: Document expiry notice".to_string(), html, recipients).await?;
+        Ok(BulkEmailResponse { total_sent, total_failed: 0, failed_emails: Vec::new(), message: format!("{} expiry reminder email(s) accepted for delivery, covering {} document assignment(s)", total_sent, reminder_rows) })
+    }
+
+    fn render_document_expiry_reminders(reminders: &[DocumentReminder]) -> String {
+        let rows = reminders.iter().map(|r| {
+            let expiry_label = match r.expires_on {
+                Some(d) => {
+                    let today = chrono::Local::now().date_naive();
+                    let days_left = (d - today).num_days();
+                    if days_left < 0 {
+                        format!("Expired on {}", d.format("%B %d, %Y"))
+                    } else if days_left == 0 {
+                        "Expires today".to_string()
+                    } else {
+                        format!("Expires {} ({} day(s) remaining)", d.format("%B %d, %Y"), days_left)
+                    }
+                }
+                None => "Expiry date not set".to_string(),
+            };
+            let person = if r.audience == "student" {
+                format!("{}{}", email_templates::html_escape(&r.subject_name), r.classroom_name.as_deref().map(|c| format!(" · {}", email_templates::html_escape(c))).unwrap_or_default())
+            } else {
+                email_templates::html_escape(&r.subject_name)
+            };
+            let color = if r.expires_on.map(|d| d < chrono::Local::now().date_naive()).unwrap_or(false) { "#b42318" } else { "#b45309" };
+            format!("<li style=\"margin:0 0 14px;\"><strong>{}</strong><br/><span style=\"color:#555;\">{}</span><br/><span style=\"color:{};font-weight:600;\">{}</span></li>",
+                email_templates::html_escape(&r.document_name), person, color, expiry_label)
+        }).collect::<Vec<_>>().join("");
+        format!("<ul style=\"padding-left:20px;margin:18px 0;\">{}</ul>", rows)
+    }
+
     fn render_document_reminders(reminders: &[DocumentReminder]) -> String {
         let rows = reminders.iter().map(|reminder| {
             let due = reminder.due_date.map(|date| date.format("%B %d, %Y").to_string()).unwrap_or_else(|| "at your earliest convenience".to_string());

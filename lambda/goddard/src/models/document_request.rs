@@ -114,6 +114,7 @@ pub struct CompleteUploadRequest {
     pub auto_approve: Option<bool>,
     pub approved_form_name: Option<String>,
     pub form_academic_year: Option<String>,
+    pub document_issued_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, Deserialize)]

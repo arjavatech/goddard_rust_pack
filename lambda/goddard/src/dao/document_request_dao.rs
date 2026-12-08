@@ -404,6 +404,19 @@ impl DocumentRequestDao {
             let event_type = match status.as_str() { "submitted" => "replaced", "rejected" => "reuploaded", _ => "uploaded" };
             tx.execute("INSERT INTO document_audit_events (school_id,document_request_id,assignment_id,submission_id,event_type,actor_id,created_at) SELECT school_id,document_request_id,id,$2,$3,$4,$5 FROM document_request_assignments WHERE id=$1", &[&assignment_id,&submission_id,&event_type,&actor_id,&now]).await.map_err(|e|AppError::Database(e.to_string()))?;
         }
+        if let Some(issued_on) = data.document_issued_on {
+            tx.execute(
+                "UPDATE document_request_assignments dra
+                 SET document_issued_on = $2,
+                     document_expires_on = CASE WHEN dr.validity_period_value IS NOT NULL
+                       THEN ($2::date + (dr.validity_period_value || ' ' || COALESCE(dr.validity_period_unit,'months'))::INTERVAL)::date
+                       ELSE NULL END,
+                     updated_at = $3
+                 FROM document_requests dr
+                 WHERE dra.id = $1 AND dr.id = dra.document_request_id",
+                &[&assignment_id, &issued_on, &now],
+            ).await.map_err(|e| AppError::Database(format!("Failed to set document expiry: {}", e)))?;
+        }
         tx.commit().await.map_err(|e|AppError::Database(e.to_string()))?;
         self.assignment_by_id(assignment_id).await
     }

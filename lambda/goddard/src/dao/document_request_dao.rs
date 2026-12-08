@@ -475,7 +475,7 @@ impl DocumentRequestDao {
         client.execute(
             "UPDATE document_request_assignments dra
              SET document_issued_on = $3,
-                 document_expires_on = COALESCE($4,
+                 document_expires_on = COALESCE($4::date,
                    CASE WHEN dr.validity_period_value IS NOT NULL
                         THEN ($3::date + (dr.validity_period_value || ' ' || COALESCE(dr.validity_period_unit,'months'))::INTERVAL)::date
                    END),
@@ -487,8 +487,8 @@ impl DocumentRequestDao {
         client.execute(
             "INSERT INTO document_audit_events (school_id, document_request_id, assignment_id, event_type, metadata, created_at)
              SELECT school_id, document_request_id, id, 'expiry_set',
-                    jsonb_build_object('issued_on', $3::text, 'expires_on', document_expires_on::text), $4
-             FROM document_request_assignments WHERE id = $1",
+                    jsonb_build_object('issued_on', $3::date::text, 'expires_on', document_expires_on::text), $4
+             FROM document_request_assignments WHERE id = $1 AND school_id = $2",
             &[&assignment_id, &school_id, &issued_on, &now],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         self.assignment_by_id(assignment_id).await

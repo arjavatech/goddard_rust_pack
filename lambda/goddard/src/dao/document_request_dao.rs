@@ -92,7 +92,7 @@ impl DocumentRequestDao {
             "SELECT r.id,r.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,r.published_at,
                     COUNT(a.id) FILTER (WHERE a.status='submitted'), COUNT(a.id) FILTER (WHERE a.status='pending'),
                     COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id),
-                    r.validity_period_months, r.expiry_reminder_days
+                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days
              FROM document_requests r LEFT JOIN document_request_assignments a ON a.document_request_id=r.id
              WHERE r.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::text IS NULL OR r.status=$3)
                AND ($4::text IS NULL OR r.document_name ILIKE '%' || $4 || '%')

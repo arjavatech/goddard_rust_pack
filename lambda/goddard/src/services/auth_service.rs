@@ -1264,4 +1264,35 @@ impl AuthService {
             message: "Password updated successfully.".to_string(),
         })
     }
+
+    pub async fn impersonate_user(&self, target_user_id: uuid::Uuid) -> ApiResult<serde_json::Value> {
+        let user = self.dao.get_user_by_id(target_user_id).await?;
+
+        if user.role.to_lowercase() == "superadmin" {
+            return Err(AppError::Authorization("Cannot impersonate a Super Admin account.".to_string()));
+        }
+
+        let role = match user.role.as_str() {
+            "Admin"             => crate::models::schema::UserRole::Admin,
+            "Owner"             => crate::models::schema::UserRole::Owner,
+            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher,
+            _                   => crate::models::schema::UserRole::Parent,
+        };
+
+        let token = crate::middleware::auth::create_jwt(user.id, user.school_id, role, user.email.clone())?;
+
+        tracing::info!("🔍 Impersonation token issued for user {} ({})", user.id, user.role);
+
+        Ok(serde_json::json!({
+            "token": token,
+            "user": {
+                "id": user.id,
+                "role": user.role,
+                "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "school_id": user.school_id,
+            }
+        }))
+    }
 }

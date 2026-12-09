@@ -8,6 +8,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 use serde_json::json;
 use axum::http::StatusCode;
+use uuid::Uuid;
 
 use crate::{
     services::{AuthService, auth_service::{
@@ -314,5 +315,20 @@ pub async fn change_user_password(
     Json(payload): Json<ChangePasswordRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     let response = auth_service.change_user_password(payload).await?;
+    Ok(ResponseUtils::success(response))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ImpersonateRequest {
+    pub target_user_id: Uuid,
+}
+
+/// POST /auth/impersonate (SuperAdmin/Owner only)
+/// Generate a short-lived JWT for a target user so the Super Admin can view their experience
+pub async fn impersonate_user(
+    State(auth_service): State<Arc<AuthService>>,
+    Json(payload): Json<ImpersonateRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    let response = auth_service.impersonate_user(payload.target_user_id).await?;
     Ok(ResponseUtils::success(response))
 }

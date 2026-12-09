@@ -29,6 +29,7 @@ use controllers::{
         change_user_role, change_user_password,
         google_exchange,
         activate_account,
+        impersonate_user,
     },
     class_form_override_controller::{create_class_form_override, delete_class_form_override},
     classroom_controller::{
@@ -509,6 +510,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route("/auth/google/exchange", post(google_exchange))
         .route("/auth/activate", post(activate_account))
         .route("/auth/forgot-password", post(forgot_password))
+        .route(
+            "/auth/impersonate",
+            post(impersonate_user).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+        )
         .route(
             "/auth/admin-resend-invite",
             post(resend_admin_invite)

@@ -128,4 +128,18 @@ impl DocumentRequestService {
         }
         self.dao.revoke_assignment(assignment_id, auth.user_id, reason).await
     }
+
+    pub async fn bulk_review(&self, actor: Uuid, req: BulkReviewDocumentAssignmentRequest) -> ApiResult<BulkActionResponse> {
+        if req.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one assignment".into())); }
+        if !matches!(req.status.as_str(), "approved" | "rejected") { return Err(AppError::Validation("Status must be 'approved' or 'rejected'".into())); }
+        if req.status == "rejected" && req.reason.as_deref().unwrap_or("").trim().is_empty() { return Err(AppError::Validation("Rejection reason is required".into())); }
+        let n = self.dao.bulk_review(actor, &req).await?;
+        Ok(BulkActionResponse { updated_count: n })
+    }
+
+    pub async fn bulk_delete(&self, req: BulkDeleteDocumentAssignmentRequest) -> ApiResult<BulkActionResponse> {
+        if req.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one assignment".into())); }
+        let n = self.dao.bulk_delete(&req).await?;
+        Ok(BulkActionResponse { updated_count: n })
+    }
 }

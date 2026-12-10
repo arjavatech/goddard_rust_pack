@@ -431,7 +431,7 @@ impl DocumentRequestDao {
         let mut client=self.pool.get().await.map_err(|e|AppError::Database(e.to_string()))?; let tx=client.transaction().await.map_err(|e|AppError::Database(e.to_string()))?;
         let row=tx.query_one("SELECT school_id,document_request_id,status,latest_submission_id FROM document_request_assignments WHERE id=$1 FOR UPDATE", &[&assignment_id]).await.map_err(|e|AppError::Database(e.to_string()))?;
         let school_id:Uuid=row.get(0); let request_id:Uuid=row.get(1); let old:String=row.get(2); let submission:Option<Uuid>=row.get(3);
-        if old!="submitted" { return Err(AppError::Validation("Only submitted documents can be reviewed".to_string())); }
+        if !matches!(old.as_str(), "submitted" | "approved" | "rejected") { return Err(AppError::Validation("Cannot approve or reject a document with no submission".to_string())); }
         let now:chrono::NaiveDateTime=tx.query_one("SELECT school_local_now($1)",&[&school_id]).await.map_err(|e|AppError::Database(e.to_string()))?.get(0);
         tx.execute("UPDATE document_request_assignments SET status=$2,reviewed_at=$3,reviewed_by=$4,rejection_reason=$5,form_academic_year=COALESCE($6,form_academic_year),approved_form_name=COALESCE($7,approved_form_name),updated_at=$3 WHERE id=$1", &[&assignment_id,&review.status,&now,&actor_id,&review.reason,&review.form_academic_year,&review.approved_form_name]).await.map_err(|e|AppError::Database(e.to_string()))?;
         tx.execute("INSERT INTO document_audit_events (school_id,document_request_id,assignment_id,submission_id,event_type,actor_id,reason,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", &[&school_id,&request_id,&assignment_id,&submission,&review.status,&actor_id,&review.reason,&now]).await.map_err(|e|AppError::Database(e.to_string()))?;
@@ -587,5 +587,38 @@ impl DocumentRequestDao {
             &[&assignment_ids, &actor_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
+    }
+
+    pub async fn bulk_review(&self, actor_id: Uuid, req: &BulkReviewDocumentAssignmentRequest) -> ApiResult<u64> {
+        let mut client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let tx = client.transaction().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let now: chrono::NaiveDateTime = tx.query_one("SELECT school_local_now($1)", &[&req.school_id]).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let n = tx.execute(
+            "UPDATE document_request_assignments \
+             SET status=$2, reviewed_at=$3, reviewed_by=$4, rejection_reason=COALESCE($5,rejection_reason), \
+                 form_academic_year=COALESCE($6,form_academic_year), \
+                 approved_form_name=COALESCE($7,approved_form_name), updated_at=$3 \
+             WHERE id=ANY($1) AND school_id=$8 \
+                 AND status=ANY(ARRAY['submitted','approved','rejected']::text[])",
+            &[&req.assignment_ids, &req.status, &now, &actor_id,
+              &req.reason, &req.form_academic_year, &req.approved_form_name, &req.school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO document_audit_events (school_id, document_request_id, assignment_id, event_type, actor_id, reason, created_at) \
+             SELECT school_id, document_request_id, id, $2, $3, $4, $5 \
+             FROM document_request_assignments WHERE id=ANY($1) AND school_id=$6",
+            &[&req.assignment_ids, &req.status, &actor_id, &req.reason, &now, &req.school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        tx.commit().await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n)
+    }
+
+    pub async fn bulk_delete(&self, req: &BulkDeleteDocumentAssignmentRequest) -> ApiResult<u64> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let n = client.execute(
+            "DELETE FROM document_request_assignments WHERE id=ANY($1) AND school_id=$2",
+            &[&req.assignment_ids, &req.school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n)
     }
 }

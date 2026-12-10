@@ -250,3 +250,24 @@ pub struct ExpiringAssignmentsQuery {
     pub school_id: Uuid,
     pub audience: Option<String>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct BulkReviewDocumentAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+    pub status: String,
+    pub reason: Option<String>,
+    pub form_academic_year: Option<String>,
+    pub approved_form_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BulkDeleteDocumentAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BulkActionResponse {
+    pub updated_count: u64,
+}

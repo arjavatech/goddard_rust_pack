@@ -46,6 +46,7 @@ use controllers::{
         publish_document_request, review_document_assignment, send_document_reminders,
         update_document_metadata, update_document_request, revoke_document_assignment,
         set_document_expiry, get_expiring_assignments, send_document_expiry_reminders,
+        bulk_review_document_assignments, bulk_delete_document_assignments,
     },
     email_controller::send_bulk_form_reminders,
     help_center_controller::submit_help_message,
@@ -135,7 +136,10 @@ use controllers::{
         get_student_form_review_queue, update_student_form_assignment, update_approved_metadata,
         list_form_assignments_by_template, hard_delete_student_form_assignment,
     },
-    student_form_assignment_review_controller::review_student_form_assignment,
+    student_form_assignment_review_controller::{
+        review_student_form_assignment,
+        bulk_review_student_form_assignments, bulk_delete_student_form_assignments,
+    },
     student_form_assignment_revoke_controller::revoke_student_form_assignment,
     student_form_assignment_manual_pdf_controller::{
         student_manual_pdf_upload_intent, student_manual_pdf_complete_upload,
@@ -858,6 +862,16 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
+            "/student-form-assignments/bulk-review",
+            post(bulk_review_student_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/student-form-assignments/bulk",
+            delete(bulk_delete_student_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
             "/student-form-assignments/revoke",
             put(revoke_student_form_assignment)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
@@ -1008,6 +1022,16 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/document-assignments/expiry-reminders",
             post(send_document_expiry_reminders)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/bulk-review",
+            post(bulk_review_document_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/bulk",
+            delete(bulk_delete_document_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(document_request_service)

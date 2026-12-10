@@ -38,3 +38,24 @@ pub struct UpdateApprovedMetadataRequest {
     pub form_academic_year: Option<String>,
     pub approved_form_name: Option<String>,
 }
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct BulkReviewStudentFormAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+    pub status: StudentFormAssignmentStatus,
+    pub notes: Option<String>,
+    pub form_academic_year: Option<String>,
+    pub approved_form_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct BulkDeleteStudentFormAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct BulkActionResponse {
+    pub updated_count: i64,
+}

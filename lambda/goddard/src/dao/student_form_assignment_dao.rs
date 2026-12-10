@@ -343,7 +343,7 @@ impl StudentFormAssignmentDao {
 
         let now = Utc::now().naive_utc();
 
-        let row = client.query_one(
+        let row = client.query_opt(
             r#"
             UPDATE student_form_assignments
             SET
@@ -354,7 +354,7 @@ impl StudentFormAssignmentDao {
                 updated_at = $4,
                 form_academic_year = $6,
                 approved_form_name = $7
-            WHERE id = $5
+            WHERE id = $5 AND status <> 'incomplete'
             RETURNING
                 id, school_id, enrollment_id, child_id, form_template_id,
                 assignment_source, status, is_required, assigned_at,
@@ -375,7 +375,8 @@ impl StudentFormAssignmentDao {
         .map_err(|e| {
             println!("[ERROR] StudentFormAssignmentDAO: Review update failed: {}", e);
             AppError::Database(e.to_string())
-        })?;
+        })?
+        .ok_or_else(|| AppError::Validation("Cannot approve or reject an assignment with no submission".to_string()))?;
 
 
         // Get the status from the returned row to confirm the update
@@ -1473,5 +1474,43 @@ impl StudentFormAssignmentDao {
             classroom_name: row.get("classroom_name"),
             assigned_at: row.get("assigned_at"),
         }).collect())
+    }
+
+    pub async fn bulk_review_student_form_assignments(
+        &self,
+        request: &crate::models::student_form_assignment_review::BulkReviewStudentFormAssignmentRequest,
+        approved_by: uuid::Uuid,
+    ) -> Result<u64, crate::error::AppError> {
+        let status_str = match request.status {
+            StudentFormAssignmentStatus::Approved => "approved",
+            StudentFormAssignmentStatus::Rejected => "rejected",
+            _ => return Err(crate::error::AppError::Validation("Review status must be 'approved' or 'rejected'".to_string())),
+        };
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let now = chrono::Utc::now().naive_utc();
+        let n = client.execute(
+            "UPDATE student_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
+                 form_academic_year=COALESCE($6,form_academic_year), \
+                 approved_form_name=COALESCE($7,approved_form_name) \
+             WHERE id=ANY($5) AND school_id=$8 \
+                 AND status <> 'incomplete'",
+            &[&status_str, &request.notes, &approved_by, &now,
+              &request.assignment_ids, &request.form_academic_year,
+              &request.approved_form_name, &request.school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(n)
+    }
+
+    pub async fn bulk_delete_student_form_assignments(
+        &self,
+        request: &crate::models::student_form_assignment_review::BulkDeleteStudentFormAssignmentRequest,
+    ) -> Result<u64, crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let n = client.execute(
+            "DELETE FROM student_form_assignments WHERE id=ANY($1) AND school_id=$2",
+            &[&request.assignment_ids, &request.school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(n)
     }
 }

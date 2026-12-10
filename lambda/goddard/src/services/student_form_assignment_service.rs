@@ -820,4 +820,32 @@ impl StudentFormAssignmentService {
     pub async fn list_by_template(&self, q: &ListByTemplateQuery) -> Result<Vec<FormAssignmentDetailItem>, AppError> {
         self.dao.list_by_template(q).await
     }
+
+    pub async fn bulk_review(
+        &self,
+        request: crate::models::student_form_assignment_review::BulkReviewStudentFormAssignmentRequest,
+        auth: &crate::middleware::auth::AuthContext,
+    ) -> Result<crate::models::student_form_assignment_review::BulkActionResponse, AppError> {
+        use crate::models::student_form_assignment::StudentFormAssignmentStatus;
+        if request.assignment_ids.is_empty() {
+            return Err(AppError::Validation("Select at least one assignment".to_string()));
+        }
+        match request.status {
+            StudentFormAssignmentStatus::Approved | StudentFormAssignmentStatus::Rejected => {}
+            _ => return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string())),
+        }
+        let updated_count = self.dao.bulk_review_student_form_assignments(&request, auth.user_id).await?;
+        Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: updated_count as i64 })
+    }
+
+    pub async fn bulk_delete(
+        &self,
+        request: crate::models::student_form_assignment_review::BulkDeleteStudentFormAssignmentRequest,
+    ) -> Result<crate::models::student_form_assignment_review::BulkActionResponse, AppError> {
+        if request.assignment_ids.is_empty() {
+            return Err(AppError::Validation("Select at least one assignment".to_string()));
+        }
+        let updated_count = self.dao.bulk_delete_student_form_assignments(&request).await?;
+        Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: updated_count as i64 })
+    }
 }

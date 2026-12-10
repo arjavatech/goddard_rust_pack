@@ -1488,16 +1488,31 @@ impl StudentFormAssignmentDao {
         };
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let now = chrono::Utc::now().naive_utc();
-        let n = client.execute(
+        let sql_approve =
             "UPDATE student_form_assignments \
              SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
                  form_academic_year=COALESCE($6,form_academic_year), \
-                 approved_form_name=COALESCE($7,approved_form_name) \
-             WHERE id=ANY($5) AND school_id=$8 \
-                 AND status <> 'incomplete'",
+                 approved_form_name=\
+                     (SELECT ft.form_name FROM form_templates ft \
+                      WHERE ft.id=student_form_assignments.form_template_id LIMIT 1) \
+                     || ' - ' \
+                     || COALESCE(\
+                         (SELECT c.first_name || ' ' || c.last_name FROM children c \
+                          WHERE c.id=student_form_assignments.child_id LIMIT 1), \
+                         'Unknown'\
+                     ) \
+                     || CASE WHEN $6 IS NOT NULL THEN ' - ' || $6::text ELSE '' END \
+             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete'";
+        let sql_reject =
+            "UPDATE student_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
+                 form_academic_year=COALESCE($6,form_academic_year) \
+             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete'";
+        let sql = if status_str == "approved" { sql_approve } else { sql_reject };
+        let n = client.execute(sql,
             &[&status_str, &request.notes, &approved_by, &now,
               &request.assignment_ids, &request.form_academic_year,
-              &request.approved_form_name, &request.school_id],
+              &request.school_id],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(n)
     }

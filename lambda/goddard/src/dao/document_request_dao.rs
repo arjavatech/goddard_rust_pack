@@ -593,15 +593,39 @@ impl DocumentRequestDao {
         let mut client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let tx = client.transaction().await.map_err(|e| AppError::Database(e.to_string()))?;
         let now: chrono::NaiveDateTime = tx.query_one("SELECT school_local_now($1)", &[&req.school_id]).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
-        let n = tx.execute(
+        let sql_approve =
             "UPDATE document_request_assignments \
              SET status=$2, reviewed_at=$3, reviewed_by=$4, rejection_reason=COALESCE($5,rejection_reason), \
                  form_academic_year=COALESCE($6,form_academic_year), \
-                 approved_form_name=COALESCE($7,approved_form_name), updated_at=$3 \
-             WHERE id=ANY($1) AND school_id=$8 \
-                 AND status=ANY(ARRAY['submitted','approved','rejected']::text[])",
+                 approved_form_name=\
+                     (SELECT dr.document_name FROM document_requests dr \
+                      WHERE dr.id=document_request_assignments.document_request_id LIMIT 1) \
+                     || ' - ' \
+                     || COALESCE(\
+                         (SELECT c.first_name || ' ' || c.last_name FROM children c \
+                          WHERE c.id=document_request_assignments.child_id LIMIT 1),\
+                         (SELECT u.first_name || ' ' || u.last_name FROM employees emp \
+                          JOIN users u ON u.id=emp.user_id \
+                          WHERE emp.id=document_request_assignments.employee_id LIMIT 1),\
+                         (SELECT u.first_name || ' ' || u.last_name FROM users u \
+                          WHERE u.id=document_request_assignments.admin_user_id LIMIT 1),\
+                         'Unknown'\
+                     ) \
+                     || CASE WHEN $6 IS NOT NULL THEN ' - ' || $6::text ELSE '' END, \
+                 updated_at=$3 \
+             WHERE id=ANY($1) AND school_id=$7 \
+                 AND status=ANY(ARRAY['submitted','approved','rejected']::text[])";
+        let sql_reject =
+            "UPDATE document_request_assignments \
+             SET status=$2, reviewed_at=$3, reviewed_by=$4, rejection_reason=COALESCE($5,rejection_reason), \
+                 form_academic_year=COALESCE($6,form_academic_year), \
+                 updated_at=$3 \
+             WHERE id=ANY($1) AND school_id=$7 \
+                 AND status=ANY(ARRAY['submitted','approved','rejected']::text[])";
+        let sql = if req.status == "approved" { sql_approve } else { sql_reject };
+        let n = tx.execute(sql,
             &[&req.assignment_ids, &req.status, &now, &actor_id,
-              &req.reason, &req.form_academic_year, &req.approved_form_name, &req.school_id],
+              &req.reason, &req.form_academic_year, &req.school_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         tx.execute(
             "INSERT INTO document_audit_events (school_id, document_request_id, assignment_id, event_type, actor_id, reason, created_at) \

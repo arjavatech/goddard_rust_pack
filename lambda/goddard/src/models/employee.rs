@@ -298,6 +298,14 @@ pub struct ReviewEmployeeFormRequest {
     pub approved_form_name: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct BulkReviewEmployeeFormAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+    pub status: String,
+    pub notes: Option<String>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RevokeEmployeeFormAssignmentRequest {
     pub assignment_id: Uuid,

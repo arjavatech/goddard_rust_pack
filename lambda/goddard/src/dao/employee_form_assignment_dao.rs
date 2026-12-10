@@ -487,6 +487,43 @@ impl EmployeeFormAssignmentDao {
         Ok(Self::row_to_assignment(&rows[0]))
     }
 
+    pub async fn bulk_review_employee_form_assignments(
+        &self,
+        request: &crate::models::employee::BulkReviewEmployeeFormAssignmentRequest,
+        approved_by: uuid::Uuid,
+    ) -> Result<u64, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let now = chrono::Utc::now().naive_utc();
+
+        let sql_approve =
+            "UPDATE employee_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
+                 approved_form_name=\
+                     (SELECT eft.form_name FROM employee_form_templates eft \
+                      WHERE eft.id=employee_form_assignments.employee_form_template_id LIMIT 1) \
+                     || ' - ' \
+                     || COALESCE(\
+                         (SELECT u.first_name || ' ' || u.last_name FROM users u \
+                          WHERE u.id=employee_form_assignments.user_id LIMIT 1), \
+                         'Unknown'\
+                     ) \
+             WHERE id=ANY($5) AND school_id=$6 AND status <> 'incomplete'";
+
+        let sql_reject =
+            "UPDATE employee_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4 \
+             WHERE id=ANY($5) AND school_id=$6 AND status <> 'incomplete'";
+
+        let sql = if request.status == "approved" { sql_approve } else { sql_reject };
+        let n = client.execute(sql,
+            &[&request.status, &request.notes, &approved_by, &now,
+              &request.assignment_ids, &request.school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to bulk review: {}", e)))?;
+
+        Ok(n)
+    }
+
     pub async fn get_assignment_details(&self, assignment_id: Uuid) -> Result<Option<(Uuid, Option<Uuid>, Uuid)>, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;

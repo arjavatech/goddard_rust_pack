@@ -1054,6 +1054,23 @@ impl EmployeeService {
         Ok(assignment)
     }
 
+    pub async fn bulk_review_employee_form_assignments(
+        &self,
+        request: crate::models::employee::BulkReviewEmployeeFormAssignmentRequest,
+        auth_user_id: Uuid,
+    ) -> ApiResult<crate::models::student_form_assignment_review::BulkActionResponse> {
+        if request.assignment_ids.is_empty() {
+            return Err(AppError::Validation("At least one assignment is required".to_string()));
+        }
+        if request.status != "approved" && request.status != "rejected" {
+            return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string()));
+        }
+        let count = self.employee_form_assignment_dao
+            .bulk_review_employee_form_assignments(&request, auth_user_id)
+            .await?;
+        Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: count as i64 })
+    }
+
     pub async fn get_assignment_details(&self, assignment_id: Uuid) -> ApiResult<(Uuid, Option<Uuid>, Uuid)> {
         self.employee_form_assignment_dao
             .get_assignment_details(assignment_id)

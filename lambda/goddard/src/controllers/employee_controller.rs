@@ -25,8 +25,9 @@ use crate::models::employee::{
     EmployeeFormTemplate, EmployeeInviteRequest, EmployeeManualPdfUploadIntentRequest,
     EmployeeManualPdfUploadIntentResponse, EmployeeManualPdfCompleteUploadRequest,
     EmployeeQueryParams, MyFormAssignmentsQuery, ResendEmployeeInviteRequest,
-    ReviewEmployeeFormRequest, RevokeEmployeeFormAssignmentRequest,
-    UpdateEmployeeFormMetadataRequest, UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
+    BulkReviewEmployeeFormAssignmentRequest, ReviewEmployeeFormRequest,
+    RevokeEmployeeFormAssignmentRequest, UpdateEmployeeFormMetadataRequest,
+    UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
     ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMembersQuery,
     HardDeleteEmployeeFormAssignmentRequest,
 };
@@ -451,6 +452,16 @@ pub async fn review_employee_form_assignment(
     let reviewer_id = auth.user_id;
     let assignment = svc.review_assignment(payload, reviewer_id).await?;
     Ok((StatusCode::OK, Json(assignment)))
+}
+
+pub async fn bulk_review_employee_form_assignments(
+    State(svc): State<Arc<EmployeeService>>,
+    axum::Extension(auth): axum::Extension<AuthContext>,
+    Json(request): Json<BulkReviewEmployeeFormAssignmentRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_admin_or_superadmin(&auth, &request.school_id)?;
+    let result = svc.bulk_review_employee_form_assignments(request, auth.user_id).await?;
+    Ok((StatusCode::OK, Json(result)))
 }
 
 pub async fn delete_employee_form_assignment(

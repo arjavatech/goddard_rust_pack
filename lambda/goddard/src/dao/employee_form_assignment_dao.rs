@@ -397,7 +397,7 @@ impl EmployeeFormAssignmentDao {
                    COALESCE(s.edit_link, a.recent_edit_link) AS recent_edit_link,
                    COALESCE(s.pdf_link, a.recent_pdf_link) AS recent_pdf_link,
                    u.first_name AS employee_first_name, u.last_name AS employee_last_name, u.email AS employee_email,
-                   a.submission_source, a.manual_pdf_uploaded_at
+                   a.submission_source, a.manual_pdf_uploaded_at, u.role AS user_role
             FROM employee_form_assignments a
             JOIN employee_form_templates t ON t.id = a.employee_form_template_id
             JOIN users u ON u.id = a.user_id
@@ -424,6 +424,7 @@ impl EmployeeFormAssignmentDao {
             employee_last_name: row.get("employee_last_name"), employee_email: row.get("employee_email"),
             submission_source: row.try_get("submission_source").ok(),
             manual_pdf_uploaded_at: row.try_get("manual_pdf_uploaded_at").ok(),
+            assignee_type: { let r: String = row.get("user_role"); if r == "Admin" || r == "SuperAdmin" { "admin".to_string() } else { "employee".to_string() } },
         }).collect())
     }
 

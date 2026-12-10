@@ -52,4 +52,5 @@ pub struct EmployeeFormReviewQueueItem {
     pub employee_email: String,
     pub submission_source: Option<String>,
     pub manual_pdf_uploaded_at: Option<chrono::NaiveDateTime>,
+    pub assignee_type: String,
 }

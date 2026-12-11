@@ -6,13 +6,14 @@ use uuid::Uuid;
 use crate::{
     dao::school_dao::SchoolDao,
     dao::{
-        AdminPermissionDao, AuthDao, VendorDao, VendorFormAssignmentDao, VendorFormSubmissionDao,
-        VendorFormTemplateDao, VendorOfferLetterDao,
+        AdminPermissionDao, AuthDao, OfferLetterDao, VendorDao, VendorFormAssignmentDao, VendorFormSubmissionDao,
+        VendorFormTemplateDao,
     },
     error::{ApiResult, AppError},
     models::document_request::{
         CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
     },
+    models::offer_letter::{AdminReviewRequest, OfferLetter},
     models::vendor::{
         AssignVendorFormRequest, AssignVendorFormToSchoolRequest,
         AssignVendorFormToSchoolResponse, BulkCreateVendorsRequest,
@@ -25,12 +26,11 @@ use crate::{
         RevokeVendorFormAssignmentRequest, UpdateVendorFormMetadataRequest,
         UpdateVendorFormTemplateRequest, UpdateVendorRequest,
         ListVendorFormsByTemplateQuery, VendorFormAssignmentDetailItem, VendorSchoolMember,
-        HardDeleteVendorFormAssignmentRequest, VendorOfferLetter, VendorOfferLetterInviteRequest,
+        HardDeleteVendorFormAssignmentRequest, VendorOfferLetterInviteRequest,
         VendorOfferLetterInviteResponse, UpdateVendorOfferLetterRequest,
         VendorOfferLetterManualUploadIntentRequest, VendorOfferLetterManualUploadIntentResponse,
         VendorOfferLetterManualUploadCompleteRequest,
     },
-    models::offer_letter::AdminReviewRequest,
     models::vendor::VendorFormReviewQueueItem,
     models::form_review_queue::FormReviewQueueQuery,
     models::notification::{notification_type, CreateNotification},
@@ -48,7 +48,7 @@ pub struct VendorService {
     supabase_client: SupabaseClient,
     email_service: Arc<EmailService>,
     upload_service: Arc<UploadService>,
-    vendor_offer_letter_dao: VendorOfferLetterDao,
+    offer_letter_dao: OfferLetterDao,
     notification_service: Arc<NotificationService>,
     admin_permissions: AdminPermissionDao,
 }
@@ -68,7 +68,7 @@ impl VendorService {
         supabase_client: SupabaseClient,
         email_service: Arc<EmailService>,
         upload_service: Arc<UploadService>,
-        vendor_offer_letter_dao: VendorOfferLetterDao,
+        offer_letter_dao: OfferLetterDao,
         notification_service: Arc<NotificationService>,
         admin_permissions: AdminPermissionDao,
     ) -> Self {
@@ -82,7 +82,7 @@ impl VendorService {
             supabase_client,
             email_service,
             upload_service,
-            vendor_offer_letter_dao,
+            offer_letter_dao,
             notification_service,
             admin_permissions,
         }
@@ -277,7 +277,7 @@ impl VendorService {
             .ok_or_else(|| AppError::NotFound("School not found".to_string()))?;
         let fillout_form_id = school.offer_letter_fillout_form_id;
 
-        let offer = self.vendor_offer_letter_dao.create(
+        let offer = self.offer_letter_dao.create_for_vendor(
             req.school_id,
             vendor.id,
             &req.first_name,
@@ -296,7 +296,7 @@ impl VendorService {
                 Self::api_base_url(),
                 invite_token
             );
-            self.vendor_offer_letter_dao.set_sent(vendor.id, req.school_id, &prefill_url).await?;
+            self.offer_letter_dao.set_sent_for_vendor(vendor.id, req.school_id, &prefill_url).await?;
             self.vendor_dao.set_offer_status(vendor.id, req.school_id, "offer_sent").await?;
             let _ = self.email_service.send_offer_letter_email(
                 &req.email, &req.first_name, &req.last_name,
@@ -334,8 +334,8 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
         school_id: Uuid,
-    ) -> ApiResult<Vec<VendorOfferLetter>> {
-        self.vendor_offer_letter_dao.list_history_by_vendor(vendor_id, school_id).await
+    ) -> ApiResult<Vec<OfferLetter>> {
+        self.offer_letter_dao.list_history_by_vendor(vendor_id, school_id).await
     }
 
     pub async fn get_vendor_offer_letter_manual_pdf_url_for_self(
@@ -343,7 +343,7 @@ impl VendorService {
         user_id: Uuid,
         school_id: Uuid,
     ) -> ApiResult<String> {
-        let offer = self.vendor_offer_letter_dao.get_by_user_id(user_id, school_id).await?
+        let offer = self.offer_letter_dao.get_by_vendor_user_id(user_id, school_id).await?
             .ok_or_else(|| AppError::NotFound("No offer letter found".to_string()))?;
         let key = offer.manually_uploaded_pdf_url
             .ok_or_else(|| AppError::NotFound("No manually uploaded PDF for this offer letter".to_string()))?;
@@ -354,8 +354,8 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
         school_id: Uuid,
-    ) -> ApiResult<VendorOfferLetter> {
-        self.vendor_offer_letter_dao
+    ) -> ApiResult<OfferLetter> {
+        self.offer_letter_dao
             .get_by_vendor_id(vendor_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))
@@ -366,8 +366,8 @@ impl VendorService {
         vendor_id: Uuid,
         school_id: Uuid,
         req: UpdateVendorOfferLetterRequest,
-    ) -> ApiResult<VendorOfferLetter> {
-        self.vendor_offer_letter_dao.update(
+    ) -> ApiResult<OfferLetter> {
+        self.offer_letter_dao.update_for_vendor(
             vendor_id,
             school_id,
             req.first_name.as_deref(),
@@ -382,13 +382,13 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
         school_id: Uuid,
-    ) -> ApiResult<VendorOfferLetter> {
-        let offer = self.vendor_offer_letter_dao
+    ) -> ApiResult<OfferLetter> {
+        let offer = self.offer_letter_dao
             .get_by_vendor_id(vendor_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
         let prefill_url = build_vendor_prefill_url(&offer, Uuid::nil());
-        let updated = self.vendor_offer_letter_dao.set_sent(vendor_id, school_id, &prefill_url).await?;
+        let updated = self.offer_letter_dao.set_sent_for_vendor(vendor_id, school_id, &prefill_url).await?;
         let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "offer_sent").await;
         Ok(updated)
     }
@@ -397,13 +397,13 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
         school_id: Uuid,
-    ) -> ApiResult<VendorOfferLetter> {
-        let offer = self.vendor_offer_letter_dao
+    ) -> ApiResult<OfferLetter> {
+        let offer = self.offer_letter_dao
             .get_by_vendor_id(vendor_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
         let prefill_url = build_vendor_prefill_url(&offer, Uuid::nil());
-        let updated = self.vendor_offer_letter_dao.set_reopened(vendor_id, school_id, &prefill_url).await?;
+        let updated = self.offer_letter_dao.set_reopened_for_vendor(vendor_id, school_id, &prefill_url).await?;
         let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "offer_sent").await;
         Ok(updated)
     }
@@ -414,8 +414,8 @@ impl VendorService {
         school_id: Uuid,
         payload: AdminReviewRequest,
         reviewer_id: Uuid,
-    ) -> ApiResult<VendorOfferLetter> {
-        let offer = self.vendor_offer_letter_dao.set_admin_review(
+    ) -> ApiResult<OfferLetter> {
+        let offer = self.offer_letter_dao.set_admin_review_for_vendor(
             vendor_id,
             school_id,
             reviewer_id,
@@ -433,11 +433,11 @@ impl VendorService {
         vendor_id: Uuid,
         school_id: Uuid,
     ) -> ApiResult<()> {
-        let offer = self.vendor_offer_letter_dao
+        let offer = self.offer_letter_dao
             .get_by_vendor_id(vendor_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
-        self.vendor_offer_letter_dao.set_viewed(offer.id, school_id).await?;
+        self.offer_letter_dao.set_viewed(offer.id, school_id).await?;
         let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "viewed").await;
         Ok(())
     }
@@ -471,11 +471,11 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
         req: VendorOfferLetterManualUploadCompleteRequest,
-    ) -> ApiResult<VendorOfferLetter> {
+    ) -> ApiResult<OfferLetter> {
         self.upload_service
             .verify_document_object(&req.storage_key, "application/pdf", req.file_size_bytes)
             .await?;
-        self.vendor_offer_letter_dao.set_manually_uploaded(vendor_id, req.school_id, &req.storage_key).await
+        self.offer_letter_dao.set_manually_uploaded_for_vendor(vendor_id, req.school_id, &req.storage_key).await
     }
 
     pub async fn get_vendor_offer_letter_manual_pdf_url(
@@ -483,7 +483,7 @@ impl VendorService {
         vendor_id: Uuid,
         school_id: Uuid,
     ) -> ApiResult<String> {
-        let offer = self.vendor_offer_letter_dao
+        let offer = self.offer_letter_dao
             .get_by_vendor_id(vendor_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
@@ -1384,7 +1384,7 @@ impl VendorService {
     }
 }
 
-fn build_vendor_prefill_url(offer: &crate::models::vendor::VendorOfferLetter, _invite_token: Uuid) -> String {
+fn build_vendor_prefill_url(offer: &OfferLetter, _invite_token: Uuid) -> String {
     let form_id = match &offer.fillout_form_id {
         Some(id) => id.clone(),
         None => return String::new(),

@@ -7,7 +7,9 @@ use uuid::Uuid;
 pub struct OfferLetter {
     pub id: Uuid,
     pub school_id: Uuid,
-    pub employee_id: Uuid,
+    pub employee_id: Option<Uuid>,
+    pub vendor_id: Option<Uuid>,
+    pub entity_type: String,
     pub first_name: String,
     pub last_name: String,
     pub email: String,

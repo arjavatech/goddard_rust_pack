@@ -141,38 +141,6 @@ pub struct VendorFormSubmission {
     pub created_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct VendorOfferLetter {
-    pub id: Uuid,
-    pub school_id: Uuid,
-    pub vendor_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
-    pub email: String,
-    pub phone: Option<String>,
-    pub custom_fields: Option<Value>,
-    pub fillout_form_id: Option<String>,
-    pub fillout_submission_id: Option<String>,
-    pub fillout_edit_link: Option<String>,
-    pub fillout_pdf_link: Option<String>,
-    pub form_data: Option<Value>,
-    pub prefill_url: Option<String>,
-    pub status: String,
-    pub vendor_responded_at: Option<DateTime<Utc>>,
-    pub vendor_rejection_reason: Option<String>,
-    pub reviewed_by: Option<Uuid>,
-    pub admin_reviewed_at: Option<DateTime<Utc>>,
-    pub admin_rejection_reason: Option<String>,
-    pub sent_at: Option<DateTime<Utc>>,
-    pub created_at: Option<DateTime<Utc>>,
-    pub updated_at: Option<DateTime<Utc>>,
-    pub is_current: bool,
-    pub vendor_submitted_at: Option<NaiveDateTime>,
-    pub is_manually_uploaded: bool,
-    pub manually_uploaded_pdf_url: Option<String>,
-    pub role: String,
-}
-
 // ─── Review queue item ────────────────────────────────────────────────────────
 
 #[derive(Debug, Serialize, Clone)]

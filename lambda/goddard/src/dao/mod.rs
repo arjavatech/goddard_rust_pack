@@ -30,8 +30,6 @@ pub mod vendor_dao;
 pub mod vendor_form_assignment_dao;
 pub mod vendor_form_submission_dao;
 pub mod vendor_form_template_dao;
-pub mod vendor_offer_letter_dao;
-
 pub use admin_dao::AdminDao;
 pub use owner_dao::OwnerDao;
 pub use admin_permission_dao::AdminPermissionDao;
@@ -64,4 +62,3 @@ pub use vendor_dao::VendorDao;
 pub use vendor_form_assignment_dao::VendorFormAssignmentDao;
 pub use vendor_form_submission_dao::VendorFormSubmissionDao;
 pub use vendor_form_template_dao::VendorFormTemplateDao;
-pub use vendor_offer_letter_dao::VendorOfferLetterDao;

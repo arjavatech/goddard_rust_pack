@@ -3,7 +3,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    dao::{AuthDao, EmployeeDao, OfferLetterDao, SchoolDao, VendorOfferLetterDao},
+    dao::{AuthDao, EmployeeDao, OfferLetterDao, SchoolDao, VendorDao},
     error::{ApiResult, AppError},
     models::employee::UpdateEmployeeRequest,
     models::notification::{notification_type, CreateNotification},
@@ -13,42 +13,8 @@ use crate::{
         OfferLetterManualUploadIntentResponse, OfferLetterWebhookPayload, UpdateOfferLetterRequest,
     },
     models::school::SchoolFeature,
-    models::vendor::VendorOfferLetter,
     services::{EmailService, NotificationService, UploadService},
 };
-
-fn vendor_to_offer_letter(v: VendorOfferLetter) -> OfferLetter {
-    OfferLetter {
-        id: v.id,
-        school_id: v.school_id,
-        employee_id: v.vendor_id,
-        first_name: v.first_name,
-        last_name: v.last_name,
-        email: v.email,
-        phone: v.phone,
-        custom_fields: v.custom_fields,
-        fillout_form_id: v.fillout_form_id,
-        fillout_submission_id: v.fillout_submission_id,
-        fillout_edit_link: v.fillout_edit_link,
-        fillout_pdf_link: v.fillout_pdf_link,
-        form_data: v.form_data,
-        prefill_url: v.prefill_url,
-        status: v.status,
-        employee_responded_at: v.vendor_responded_at.map(|dt| dt.naive_utc()),
-        employee_rejection_reason: v.vendor_rejection_reason,
-        reviewed_by: v.reviewed_by,
-        admin_reviewed_at: v.admin_reviewed_at.map(|dt| dt.naive_utc()),
-        admin_rejection_reason: v.admin_rejection_reason,
-        sent_at: v.sent_at.map(|dt| dt.naive_utc()),
-        created_at: v.created_at.map(|dt| dt.naive_utc()),
-        updated_at: v.updated_at.map(|dt| dt.naive_utc()),
-        is_current: v.is_current,
-        employee_submitted_at: v.vendor_submitted_at,
-        is_manually_uploaded: v.is_manually_uploaded,
-        manually_uploaded_pdf_url: v.manually_uploaded_pdf_url,
-        role: v.role,
-    }
-}
 
 pub struct OfferLetterService {
     offer_letter_dao: OfferLetterDao,
@@ -58,7 +24,7 @@ pub struct OfferLetterService {
     email_service: Arc<EmailService>,
     notification_service: Arc<NotificationService>,
     upload_service: Arc<UploadService>,
-    vendor_offer_letter_dao: VendorOfferLetterDao,
+    vendor_dao: VendorDao,
 }
 
 impl OfferLetterService {
@@ -70,7 +36,7 @@ impl OfferLetterService {
         email_service: Arc<EmailService>,
         notification_service: Arc<NotificationService>,
         upload_service: Arc<UploadService>,
-        vendor_offer_letter_dao: VendorOfferLetterDao,
+        vendor_dao: VendorDao,
     ) -> Self {
         Self {
             offer_letter_dao,
@@ -80,7 +46,7 @@ impl OfferLetterService {
             email_service,
             notification_service,
             upload_service,
-            vendor_offer_letter_dao,
+            vendor_dao,
         }
     }
 
@@ -274,17 +240,19 @@ impl OfferLetterService {
             &prefill_url,
         ).await;
 
-        if let Ok(Some(emp)) = self.employee_dao.get_employee_by_id(offer.employee_id, offer.school_id).await {
-            let body = format!("Your offer letter from {} has been resent.", school_name);
-            self.notification_service.notify_user(emp.user_id, CreateNotification {
-                school_id: offer.school_id,
-                notification_type: notification_type::OFFER_LETTER_SENT.to_string(),
-                title: "Offer Letter Resent".to_string(),
-                body,
-                related_entity_id: Some(updated_offer.id),
-                related_entity_type: Some("offer_letter".to_string()),
-                action_url: Some("/employee/offer-letter".to_string()),
-            }).await;
+        if let Some(eid) = offer.employee_id {
+            if let Ok(Some(emp)) = self.employee_dao.get_employee_by_id(eid, offer.school_id).await {
+                let body = format!("Your offer letter from {} has been resent.", school_name);
+                self.notification_service.notify_user(emp.user_id, CreateNotification {
+                    school_id: offer.school_id,
+                    notification_type: notification_type::OFFER_LETTER_SENT.to_string(),
+                    title: "Offer Letter Resent".to_string(),
+                    body,
+                    related_entity_id: Some(updated_offer.id),
+                    related_entity_type: Some("offer_letter".to_string()),
+                    action_url: Some("/employee/offer-letter".to_string()),
+                }).await;
+            }
         }
 
         Ok(updated_offer)
@@ -315,8 +283,9 @@ impl OfferLetterService {
             return Ok(offer);
         }
 
-        // COMPLETED = employee submitted the form = employee_signed
+        // COMPLETED = entity submitted the form
         let accepted = payload.accepted.unwrap_or(true);
+        let is_vendor = offer.entity_type == "vendor";
 
         let updated = self.offer_letter_dao.set_fillout_submission(
             payload.offer_letter_id,
@@ -328,10 +297,22 @@ impl OfferLetterService {
             accepted,
             payload.rejection_reason.as_deref(),
             payload.submitted_at,
+            &offer.entity_type,
         ).await?;
 
-        let new_status = if accepted { "employee_signed" } else { "offer_rejected" };
-        self.employee_dao.set_offer_status(offer.employee_id, offer.school_id, new_status).await?;
+        let new_status = if accepted {
+            if is_vendor { "vendor_signed" } else { "employee_signed" }
+        } else {
+            "offer_rejected"
+        };
+
+        if is_vendor {
+            if let Some(vendor_id) = offer.vendor_id {
+                let _ = self.vendor_dao.set_offer_status(vendor_id, offer.school_id, new_status).await;
+            }
+        } else if let Some(employee_id) = offer.employee_id {
+            self.employee_dao.set_offer_status(employee_id, offer.school_id, new_status).await?;
+        }
 
         let (notif_type, notif_title) = if accepted {
             (notification_type::OFFER_LETTER_ACCEPTED, "Offer Letter Signed")
@@ -479,11 +460,7 @@ impl OfferLetterService {
 
     pub async fn list_for_school(&self, school_id: Uuid) -> ApiResult<Vec<OfferLetter>> {
         self.ensure_feature_enabled(school_id).await?;
-        let mut rows = self.offer_letter_dao.list_by_school(school_id).await?;
-        let vendor_rows = self.vendor_offer_letter_dao.list_by_school(school_id).await?;
-        rows.extend(vendor_rows.into_iter().map(vendor_to_offer_letter));
-        rows.sort_by(|a, b| b.created_at.cmp(&a.created_at));
-        Ok(rows)
+        self.offer_letter_dao.list_by_school(school_id).await
     }
 
     // ─── History ──────────────────────────────────────────────────────────────

@@ -67,7 +67,7 @@ use controllers::{
         employee_manual_pdf_complete_upload, get_employee_manual_pdf_url,
         delete_employee_manual_pdf, upload_employee_manual_pdf,
         list_employee_form_assignments_by_template, get_school_members,
-        hard_delete_employee_form_assignment,
+        hard_delete_employee_form_assignment, assign_vendor_employee_form,
     },
     offer_letter_controller::{
         create_offer_letter, get_offer_letter, get_offer_letter_history, list_offer_letters,
@@ -147,6 +147,29 @@ use controllers::{
         student_manual_pdf_upload_intent, student_manual_pdf_complete_upload,
         get_student_manual_pdf_url, delete_student_manual_pdf, upload_student_manual_pdf,
     },
+    vendor_controller::{
+        activate_vendor, assign_vendor_form, assign_vendor_form_to_school,
+        bulk_create_vendors, bulk_delete_vendor_form_assignments,
+        bulk_review_vendor_form_assignments, complete_vendor_template_pdf_upload,
+        create_vendor_form_template, deactivate_vendor, delete_vendor_form_assignment,
+        delete_vendor_form_template, delete_vendor_manual_pdf,
+        get_current_vendor, get_my_vendor_form_assignments, get_school_vendor_members,
+        get_vendor_by_id, get_vendor_form_assignments, get_vendor_form_review_queue,
+        get_vendor_form_templates, get_vendor_forms, get_vendor_manual_pdf_url,
+        get_vendors, hard_delete_vendor_form_assignment, invite_vendor,
+        invite_vendor_with_offer_letter, list_vendor_form_assignments_by_template,
+        remove_vendor_template_pdf, resend_vendor_invite, review_vendor_form_assignment,
+        revoke_vendor_form_assignment, send_bulk_vendor_form_reminders, update_vendor,
+        update_vendor_form_metadata, update_vendor_form_template,
+        upload_vendor_manual_pdf, vendor_form_submission_webhook,
+        vendor_manual_pdf_complete_upload, vendor_manual_pdf_upload_intent,
+        vendor_template_pdf_upload_intent, vendor_template_pdf_url,
+        get_vendor_offer_letter_history, get_vendor_offer_letter_my_manual_pdf_url,
+        get_vendor_offer_letter, update_vendor_offer_letter, send_vendor_offer_letter,
+        resend_vendor_offer_letter, review_vendor_offer_letter, mark_vendor_offer_letter_viewed,
+        vendor_offer_letter_manual_upload_intent, vendor_offer_letter_manual_upload_complete,
+        vendor_offer_letter_manual_pdf_url,
+    },
         taptime_mapping_controller::{
             attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, reconcile_users, update_employee_pin,
         redeem_pairing_code, setup_status, sync_access, taptime_settings, update_taptime_settings,
@@ -158,6 +181,8 @@ use dao::{
     EmployeeFormSubmissionDao, EmployeeFormTemplateDao, EnrollmentDao, FormSubmissionDao,
     FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, OwnerDao,
     PortalDao, RequestDao, SchoolDao, StudentFormAssignmentDao, SurveyDao, TapTimeMappingDao,
+    VendorDao, VendorFormAssignmentDao, VendorFormSubmissionDao, VendorFormTemplateDao,
+    VendorOfferLetterDao,
 };
 use middleware::auth::{
     api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
@@ -170,7 +195,7 @@ use services::{
     FilloutService, FormSubmissionService, FormTemplateService, NotificationPushTrigger,
     NotificationService, OfferLetterService, OwnerService, PortalService, RequestService,
     SchoolService, StudentFormAssignmentService, SupabaseClient, SurveyService,
-    TapTimeMappingService, TapTimeService, UploadService,
+    TapTimeMappingService, TapTimeService, UploadService, VendorService,
 };
 use std::sync::Arc;
 
@@ -395,6 +420,22 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         email_service.clone(),
         notification_service.clone(),
         upload_service.clone(),
+        VendorOfferLetterDao::new(pool.clone()),
+    ));
+
+    let vendor_service = Arc::new(VendorService::new(
+        VendorDao::new(pool.clone()),
+        VendorFormTemplateDao::new(pool.clone()),
+        VendorFormAssignmentDao::new(pool.clone()),
+        VendorFormSubmissionDao::new(pool.clone()),
+        auth_dao.clone(),
+        school_dao.clone(),
+        supabase_client.clone(),
+        email_service.clone(),
+        upload_service.clone(),
+        VendorOfferLetterDao::new(pool.clone()),
+        notification_service.clone(),
+        admin_permission_dao.clone(),
     ));
 
     // Initialize tracing
@@ -1183,6 +1224,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             "/admin-form-assignments",
             post(assign_admin_form).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
+        // Vendor Form Assignments (Admin assigns employee form templates to vendors)
+        .route(
+            "/vendor-employee-form-assignments",
+            post(assign_vendor_employee_form).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
         // My Form Assignments (any authenticated user — admin or employee — sees their own)
         .route(
             "/my-form-assignments",
@@ -1281,6 +1327,247 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(employee_service)
+        // Vendor Management APIs
+        .route(
+            "/vendors/invite",
+            post(invite_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/invite-with-offer-letter",
+            post(invite_vendor_with_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/resend-invite",
+            post(resend_vendor_invite).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/bulk",
+            post(bulk_create_vendors).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/me",
+            get(get_current_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendors",
+            get(get_vendors).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id",
+            get(get_vendor_by_id).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendors/:vendor_id",
+            patch(update_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id",
+            delete(deactivate_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/activate",
+            patch(activate_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/forms",
+            get(get_vendor_forms).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Vendor Form Templates
+        .route(
+            "/vendor-form-templates",
+            post(create_vendor_form_template)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates",
+            get(get_vendor_form_templates)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates",
+            put(update_vendor_form_template)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates",
+            delete(delete_vendor_form_template)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates/:id/pdf/upload-intent",
+            post(vendor_template_pdf_upload_intent)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates/:id/pdf/complete-upload",
+            post(complete_vendor_template_pdf_upload)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates/:id/pdf",
+            get(vendor_template_pdf_url)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-templates/:id/pdf",
+            delete(remove_vendor_template_pdf)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        // Vendor school members list
+        .route(
+            "/vendor-school-members",
+            get(get_school_vendor_members).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        // Vendor my form assignments
+        .route(
+            "/my-vendor-form-assignments",
+            get(get_my_vendor_form_assignments).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Vendor Form Assignments
+        .route(
+            "/vendor-form-assignments",
+            post(assign_vendor_form).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/review-queue",
+            get(get_vendor_form_review_queue)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/list",
+            get(list_vendor_form_assignments_by_template)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/assign-to-school",
+            post(assign_vendor_form_to_school)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments",
+            get(get_vendor_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendor-form-assignments",
+            delete(delete_vendor_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/review",
+            put(review_vendor_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/bulk-review",
+            post(bulk_review_vendor_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/bulk",
+            delete(bulk_delete_vendor_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/revoke",
+            post(revoke_vendor_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/:id/approved-metadata",
+            patch(update_vendor_form_metadata)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        // Fillout webhook for vendor form submissions (public)
+        .route(
+            "/vendor-form-submissions/webhook",
+            post(vendor_form_submission_webhook),
+        )
+        // Bulk vendor form reminders
+        .route(
+            "/emails/bulk-vendor-form-reminders",
+            post(send_bulk_vendor_form_reminders)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/:id/manual-pdf/upload-intent",
+            post(vendor_manual_pdf_upload_intent)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/:id/manual-pdf/complete-upload",
+            post(vendor_manual_pdf_complete_upload)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/:id/manual-pdf",
+            get(get_vendor_manual_pdf_url)
+                .post(upload_vendor_manual_pdf)
+                .delete(delete_vendor_manual_pdf)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendor-form-assignments/:id/revoke",
+            delete(hard_delete_vendor_form_assignment)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        // Vendor offer letter portal routes
+        .route(
+            "/vendors/:vendor_id/offer-letter/history",
+            get(get_vendor_offer_letter_history)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendors/me/offer-letter/manual-pdf-url",
+            get(get_vendor_offer_letter_my_manual_pdf_url)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter",
+            get(get_vendor_offer_letter)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter",
+            patch(update_vendor_offer_letter)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/send",
+            post(send_vendor_offer_letter)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/resend",
+            post(resend_vendor_offer_letter)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/review",
+            post(review_vendor_offer_letter)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/view",
+            post(mark_vendor_offer_letter_viewed)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/manual-upload-intent",
+            post(vendor_offer_letter_manual_upload_intent)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/manual-upload-complete",
+            post(vendor_offer_letter_manual_upload_complete)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/vendors/:vendor_id/offer-letter/manual-pdf-url",
+            get(vendor_offer_letter_manual_pdf_url)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .with_state(vendor_service)
         // Procurement — Requests & Expenses (single table, single service)
         .route(
             "/requests",

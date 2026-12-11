@@ -492,6 +492,7 @@ async fn verify_jwt_with_supabase(jwt_token: &str) -> Result<AuthContext, AppErr
         "Owner" => UserRole::Owner,
         "Parent" => UserRole::Parent,
         "Teacher" | "Employee" => UserRole::Teacher,
+        "Vendor" => UserRole::Vendor,
         _ => {
             println!("[WARN] Unknown role in JWT: {}", role_str);
             UserRole::Parent // Default to Parent for safety

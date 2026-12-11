@@ -11,6 +11,7 @@ pub mod document_request;
 pub mod email;
 pub mod employee;
 pub mod enrollment;
+pub mod vendor;
 pub mod fillout;
 pub mod form_review_queue;
 pub mod form_submission;

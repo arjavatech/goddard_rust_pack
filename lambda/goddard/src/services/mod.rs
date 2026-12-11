@@ -27,6 +27,7 @@ pub mod supabase_client;
 pub mod taptime_mapping_service;
 pub mod taptime_service;
 pub mod upload_service;
+pub mod vendor_service;
 
 pub use admin_service::AdminService;
 pub use owner_service::OwnerService;
@@ -56,3 +57,4 @@ pub use taptime_mapping_service::CreateMappingRequest;
 pub use taptime_mapping_service::TapTimeMappingService;
 pub use taptime_service::TapTimeService;
 pub use upload_service::UploadService;
+pub use vendor_service::VendorService;

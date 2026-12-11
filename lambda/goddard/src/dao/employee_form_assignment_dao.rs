@@ -2,6 +2,7 @@ use deadpool_postgres::Pool;
 use uuid::Uuid;
 use crate::models::employee::{EmployeeFormAssignment, EmployeeFormAssignmentWithTemplate, RevokeEmployeeFormAssignmentRequest, UpdateEmployeeFormMetadataRequest, ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem};
 use crate::models::form_review_queue::EmployeeFormReviewQueueItem;
+use crate::models::vendor::VendorFormReviewQueueItem;
 use crate::error::error_types::AppError;
 
 #[derive(Clone)]
@@ -19,6 +20,7 @@ impl EmployeeFormAssignmentDao {
             id: row.get("id"),
             school_id: row.get("school_id"),
             employee_id: row.try_get("employee_id").ok().flatten(),
+            vendor_id: row.try_get("vendor_id").ok().flatten(),
             user_id: row.get("user_id"),
             employee_form_template_id: row.get("employee_form_template_id"),
             assignment_source: row.get("assignment_source"),
@@ -50,6 +52,7 @@ impl EmployeeFormAssignmentDao {
             id: row.get("id"),
             school_id: row.get("school_id"),
             employee_id: row.try_get("employee_id").ok().flatten(),
+            vendor_id: row.try_get("vendor_id").ok().flatten(),
             user_id: row.get("user_id"),
             employee_form_template_id: row.get("employee_form_template_id"),
             form_name: row.get("form_name"),
@@ -469,6 +472,7 @@ impl EmployeeFormAssignmentDao {
             WHERE a.school_id = $1
               AND a.status IN ('in_progress', 'manually_uploaded')
               AND (a.is_active = true OR a.is_active IS NULL)
+              AND a.vendor_id IS NULL
             ORDER BY COALESCE(s.submitted_at, a.updated_at, a.assigned_at) DESC
             "#,
             &[&school_id],
@@ -582,17 +586,17 @@ impl EmployeeFormAssignmentDao {
         Ok(n)
     }
 
-    pub async fn get_assignment_details(&self, assignment_id: Uuid) -> Result<Option<(Uuid, Option<Uuid>, Uuid)>, AppError> {
+    pub async fn get_assignment_details(&self, assignment_id: Uuid) -> Result<Option<(Uuid, Option<Uuid>, Option<Uuid>, Uuid)>, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT school_id, employee_id, employee_form_template_id
+            "SELECT school_id, employee_id, vendor_id, employee_form_template_id
              FROM employee_form_assignments WHERE id = $1 LIMIT 1",
             &[&assignment_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to get assignment details: {}", e)))?;
 
-        Ok(row.map(|r| (r.get("school_id"), r.get::<_, Option<Uuid>>("employee_id"), r.get("employee_form_template_id"))))
+        Ok(row.map(|r| (r.get("school_id"), r.get::<_, Option<Uuid>>("employee_id"), r.get::<_, Option<Uuid>>("vendor_id"), r.get("employee_form_template_id"))))
     }
 
     pub async fn revoke_assignment(&self, req: &RevokeEmployeeFormAssignmentRequest) -> Result<EmployeeFormAssignment, AppError> {
@@ -818,6 +822,221 @@ impl EmployeeFormAssignmentDao {
         .map_err(|e| AppError::Database(format!("Failed to remove manual PDF upload: {}", e)))?;
 
         Ok(Self::row_to_assignment(&row))
+    }
+
+    pub async fn get_assignments_by_vendor_id(&self, vendor_id: Uuid) -> Result<Vec<EmployeeFormAssignmentWithTemplate>, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let rows = client.query(
+            "SELECT a.id, a.school_id, a.employee_id, a.vendor_id, a.user_id, a.employee_form_template_id,
+                    t.form_name, t.fillout_form_id, t.due_date,
+                    a.assignment_source, a.status, a.is_required, a.assigned_by, a.assigned_at,
+                    a.approved_by, a.approved_on, a.notes, a.recent_edit_link, a.recent_pdf_link,
+                    u.first_name as employee_first_name, u.last_name as employee_last_name,
+                    a.submission_source, a.manual_pdf_storage_key, a.manual_pdf_file_name,
+                    a.manual_pdf_content_type, a.manual_pdf_file_size_bytes, a.manual_pdf_uploaded_at, a.manual_pdf_uploaded_by,
+                    a.approved_form_name
+             FROM employee_form_assignments a
+             JOIN employee_form_templates t ON a.employee_form_template_id = t.id
+             JOIN users u ON a.user_id = u.id
+             WHERE a.vendor_id = $1 AND (a.is_active = true OR a.is_active IS NULL)
+             ORDER BY a.assigned_at DESC",
+            &[&vendor_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to fetch assignments by vendor: {}", e)))?;
+        Ok(rows.iter().map(Self::row_to_assignment_with_template).collect())
+    }
+
+    pub async fn assign_default_templates_to_vendor(
+        &self,
+        school_id: Uuid,
+        vendor_id: Uuid,
+        user_id: Uuid,
+        templates: &[(Uuid, bool)],
+    ) -> Result<(), AppError> {
+        if templates.is_empty() {
+            return Ok(());
+        }
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        for (template_id, is_required) in templates {
+            client.execute(
+                "INSERT INTO employee_form_assignments
+                 (id, school_id, vendor_id, user_id, employee_form_template_id,
+                  assignment_source, status, is_required, assigned_at, is_active, created_at, updated_at)
+                 SELECT gen_random_uuid(), $1, $2, $3, $4, 'school_default', 'incomplete', $5, NOW(), true, NOW(), NOW()
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM employee_form_assignments
+                     WHERE vendor_id = $2 AND employee_form_template_id = $4
+                       AND (is_active = true OR is_active IS NULL)
+                 )
+                 ON CONFLICT DO NOTHING",
+                &[&school_id, &vendor_id, &user_id, template_id, is_required],
+            ).await.map_err(|e| AppError::Database(format!("Failed to auto-assign default vendor form: {}", e)))?;
+        }
+        Ok(())
+    }
+
+    pub async fn assign_template_to_school_vendors(
+        &self,
+        school_id: Uuid,
+        template_id: Uuid,
+        assigned_by: Uuid,
+        is_required: bool,
+    ) -> Result<(i64, i64, i64), AppError> {
+        let mut client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let transaction = client.transaction().await
+            .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
+
+        let total_row = transaction.query_one(
+            "SELECT COUNT(*) FROM vendors v JOIN users u ON u.id = v.user_id WHERE v.school_id = $1 AND (v.is_active = true OR v.is_active IS NULL) AND u.role != 'Admin'",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count active vendors: {}", e)))?;
+        let total_active_vendors: i64 = total_row.get(0);
+
+        let total_admin_row = transaction.query_one(
+            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role = 'Admin' AND COALESCE(is_active, true) = true",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count active admins: {}", e)))?;
+        let total_active_admins: i64 = total_admin_row.get(0);
+        let total_active_staff: i64 = total_active_vendors + total_active_admins;
+
+        let assigned_row = transaction.query_one(
+            "SELECT COUNT(DISTINCT v.id)
+             FROM vendors v
+             JOIN users u ON u.id = v.user_id
+             JOIN employee_form_assignments a ON a.vendor_id = v.id
+             WHERE v.school_id = $1
+               AND u.role != 'Admin'
+               AND a.employee_form_template_id = $2
+               AND (v.is_active = true OR v.is_active IS NULL)
+               AND (a.is_active = true OR a.is_active IS NULL)",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count existing vendor assignments: {}", e)))?;
+        let vendors_already_assigned: i64 = assigned_row.get(0);
+
+        let admin_assigned_row = transaction.query_one(
+            "SELECT COUNT(DISTINCT u.id)
+             FROM users u
+             WHERE u.school_id = $1
+               AND u.role = 'Admin'
+               AND COALESCE(u.is_active, true) = true
+               AND EXISTS (
+                   SELECT 1 FROM employee_form_assignments a
+                   WHERE a.school_id = $1
+                     AND a.employee_form_template_id = $2
+                     AND (a.is_active = true OR a.is_active IS NULL)
+                     AND (
+                         (a.user_id = u.id AND a.vendor_id IS NULL AND a.employee_id IS NULL)
+                         OR EXISTS (SELECT 1 FROM vendors v WHERE v.id = a.vendor_id AND v.user_id = u.id)
+                     )
+               )",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to count assigned admins: {}", e)))?;
+        let admins_already_assigned: i64 = admin_assigned_row.get(0);
+        let already_assigned: i64 = vendors_already_assigned + admins_already_assigned;
+
+        let rows = transaction.query(
+            "INSERT INTO employee_form_assignments
+             (id, school_id, vendor_id, user_id, employee_form_template_id,
+              assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at)
+             SELECT gen_random_uuid(), v.school_id, v.id, v.user_id, $2,
+                    'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
+             FROM vendors v
+             JOIN users u ON u.id = v.user_id
+             WHERE v.school_id = $1
+               AND (v.is_active = true OR v.is_active IS NULL)
+               AND u.role != 'Admin'
+               AND NOT EXISTS (
+                   SELECT 1 FROM employee_form_assignments a
+                   WHERE a.vendor_id = v.id
+                     AND a.employee_form_template_id = $2
+                     AND (a.is_active = true OR a.is_active IS NULL)
+               )
+             ON CONFLICT DO NOTHING
+             RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(format!("Failed to assign form to vendors: {}", e)))?;
+        let newly_assigned_vendors = rows.len() as i64;
+
+        let admin_rows = transaction.query(
+            "INSERT INTO employee_form_assignments
+             (id, school_id, vendor_id, user_id, employee_form_template_id,
+              assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at)
+             SELECT gen_random_uuid(), $1, NULL, u.id, $2,
+                    'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
+             FROM users u
+             WHERE u.school_id = $1
+               AND u.role = 'Admin'
+               AND COALESCE(u.is_active, true) = true
+               AND NOT EXISTS (
+                   SELECT 1 FROM employee_form_assignments a
+                   WHERE a.school_id = $1
+                     AND a.employee_form_template_id = $2
+                     AND (a.is_active = true OR a.is_active IS NULL)
+                     AND (
+                         (a.user_id = u.id AND a.vendor_id IS NULL AND a.employee_id IS NULL)
+                         OR EXISTS (SELECT 1 FROM vendors v WHERE v.id = a.vendor_id AND v.user_id = u.id)
+                     )
+               )
+             ON CONFLICT DO NOTHING
+             RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(format!("Failed to assign form to admins: {}", e)))?;
+        let newly_assigned = newly_assigned_vendors + admin_rows.len() as i64;
+        transaction.commit().await
+            .map_err(|e| AppError::Database(format!("Failed to commit vendor form assignments: {}", e)))?;
+        Ok((total_active_staff, already_assigned, newly_assigned))
+    }
+
+    pub async fn get_vendor_review_queue(&self, school_id: Uuid) -> Result<Vec<VendorFormReviewQueueItem>, AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let rows = client.query(
+            r#"
+            SELECT a.id AS assignment_id, a.school_id, a.vendor_id, a.employee_form_template_id AS form_template_id,
+                   t.form_name, t.fillout_form_id, a.status,
+                   COALESCE(s.submitted_at, a.updated_at, a.assigned_at) AS submitted_at,
+                   COALESCE(s.edit_link, a.recent_edit_link) AS recent_edit_link,
+                   COALESCE(s.pdf_link, a.recent_pdf_link) AS recent_pdf_link,
+                   u.first_name AS vendor_first_name, u.last_name AS vendor_last_name, u.email AS vendor_email,
+                   a.submission_source, a.manual_pdf_uploaded_at, u.role AS user_role
+            FROM employee_form_assignments a
+            JOIN employee_form_templates t ON t.id = a.employee_form_template_id
+            JOIN users u ON u.id = a.user_id
+            LEFT JOIN LATERAL (
+                SELECT submitted_at, edit_link, pdf_link
+                FROM employee_form_submissions
+                WHERE employee_form_assignment_id = a.id
+                  AND (is_active = true OR is_active IS NULL)
+                ORDER BY submitted_at DESC
+                LIMIT 1
+            ) s ON true
+            WHERE a.school_id = $1
+              AND a.vendor_id IS NOT NULL
+              AND a.status IN ('in_progress', 'manually_uploaded')
+              AND (a.is_active = true OR a.is_active IS NULL)
+            ORDER BY COALESCE(s.submitted_at, a.updated_at, a.assigned_at) DESC
+            "#,
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to fetch vendor review queue: {}", e)))?;
+        Ok(rows.into_iter().map(|row| VendorFormReviewQueueItem {
+            assignment_id: row.get("assignment_id"),
+            school_id: row.get("school_id"),
+            vendor_id: row.get::<_, Option<Uuid>>("vendor_id"),
+            form_template_id: row.get("form_template_id"),
+            form_name: row.get("form_name"),
+            fillout_form_id: row.get("fillout_form_id"),
+            status: row.get("status"),
+            submitted_at: row.get("submitted_at"),
+            recent_edit_link: row.get("recent_edit_link"),
+            recent_pdf_link: row.get("recent_pdf_link"),
+            vendor_first_name: row.get("vendor_first_name"),
+            vendor_last_name: row.get("vendor_last_name"),
+            vendor_email: row.get("vendor_email"),
+            submission_source: row.try_get("submission_source").ok(),
+            manual_pdf_uploaded_at: row.try_get("manual_pdf_uploaded_at").ok(),
+            assignee_type: { let r: String = row.get("user_role"); if r == "Admin" || r == "SuperAdmin" { "admin".to_string() } else { "vendor".to_string() } },
+        }).collect())
     }
 
     pub async fn list_by_template(&self, q: &ListEmployeeFormsByTemplateQuery) -> Result<Vec<EmployeeFormAssignmentDetailItem>, AppError> {

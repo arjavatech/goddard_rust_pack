@@ -504,7 +504,7 @@ pub async fn revoke_employee_form_assignment(
     axum::Extension(auth): axum::Extension<AuthContext>,
     Json(req): Json<RevokeEmployeeFormAssignmentRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    let (school_id, _, _) = svc.get_assignment_details(req.assignment_id).await?;
+    let (school_id, _, _, _) = svc.get_assignment_details(req.assignment_id).await?;
     check_permission_admin_or_superadmin(&auth, &school_id)?;
     let result = svc.revoke_assignment(req).await?;
     Ok((StatusCode::OK, Json(result)))

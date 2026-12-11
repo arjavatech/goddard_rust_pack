@@ -17,7 +17,8 @@ impl EmployeeFormSubmissionDao {
         EmployeeFormSubmission {
             id: row.get("id"),
             school_id: row.get("school_id"),
-            employee_id: row.get("employee_id"),
+            employee_id: row.try_get("employee_id").ok().flatten(),
+            vendor_id: row.try_get("vendor_id").ok().flatten(),
             employee_form_assignment_id: row.get("employee_form_assignment_id"),
             employee_form_template_id: row.get("employee_form_template_id"),
             fillout_submission_id: row.get("fillout_submission_id"),
@@ -36,6 +37,7 @@ impl EmployeeFormSubmissionDao {
         &self,
         school_id: Uuid,
         employee_id: Option<Uuid>,
+        vendor_id: Option<Uuid>,
         assignment_id: Uuid,
         template_id: Uuid,
         fillout_submission_id: &str,
@@ -54,20 +56,20 @@ impl EmployeeFormSubmissionDao {
 
         let row = client.query_one(
             "INSERT INTO employee_form_submissions
-             (id, school_id, employee_id, employee_form_assignment_id, employee_form_template_id,
+             (id, school_id, employee_id, vendor_id, employee_form_assignment_id, employee_form_template_id,
               fillout_submission_id, form_data, metadata, status, edit_link, pdf_link,
               submitted_at, is_active, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'completed', $8, $9, $10, true, NOW(), NOW())
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 'completed', $9, $10, $11, true, NOW(), NOW())
              ON CONFLICT (fillout_submission_id) DO UPDATE SET
                form_data = EXCLUDED.form_data, metadata = EXCLUDED.metadata,
                edit_link = COALESCE(EXCLUDED.edit_link, employee_form_submissions.edit_link),
                pdf_link = COALESCE(EXCLUDED.pdf_link, employee_form_submissions.pdf_link),
                revision_number = employee_form_submissions.revision_number + 1,
                updated_at = NOW()
-             RETURNING id, school_id, employee_id, employee_form_assignment_id, employee_form_template_id,
+             RETURNING id, school_id, employee_id, vendor_id, employee_form_assignment_id, employee_form_template_id,
                        fillout_submission_id, form_data, metadata, status, revision_number,
                        edit_link, pdf_link, submitted_at, created_at",
-            &[&school_id, &employee_id, &assignment_id, &template_id,
+            &[&school_id, &employee_id, &vendor_id, &assignment_id, &template_id,
               &fillout_submission_id, &form_data, &metadata, &edit_link, &pdf_link, &submitted_at],
         ).await.map_err(|e| AppError::Database(format!("Failed to upsert employee form submission: {}", e)))?;
 
@@ -79,7 +81,7 @@ impl EmployeeFormSubmissionDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT id, school_id, employee_id, employee_form_assignment_id, employee_form_template_id,
+            "SELECT id, school_id, employee_id, vendor_id, employee_form_assignment_id, employee_form_template_id,
                     fillout_submission_id, form_data, metadata, status, revision_number,
                     edit_link, pdf_link, submitted_at, created_at
              FROM employee_form_submissions WHERE employee_form_assignment_id = $1
@@ -95,13 +97,29 @@ impl EmployeeFormSubmissionDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT id, school_id, employee_id, employee_form_assignment_id, employee_form_template_id,
+            "SELECT id, school_id, employee_id, vendor_id, employee_form_assignment_id, employee_form_template_id,
                     fillout_submission_id, form_data, metadata, status, revision_number,
                     edit_link, pdf_link, submitted_at, created_at
              FROM employee_form_submissions WHERE employee_id = $1
              ORDER BY created_at DESC",
             &[&employee_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch submissions by employee: {}", e)))?;
+
+        Ok(rows.iter().map(Self::row_to_submission).collect())
+    }
+
+    pub async fn get_submissions_by_vendor_id(&self, vendor_id: Uuid) -> Result<Vec<EmployeeFormSubmission>, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+
+        let rows = client.query(
+            "SELECT id, school_id, employee_id, vendor_id, employee_form_assignment_id, employee_form_template_id,
+                    fillout_submission_id, form_data, metadata, status, revision_number,
+                    edit_link, pdf_link, submitted_at, created_at
+             FROM employee_form_submissions WHERE vendor_id = $1
+             ORDER BY created_at DESC",
+            &[&vendor_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to fetch submissions by vendor: {}", e)))?;
 
         Ok(rows.iter().map(Self::row_to_submission).collect())
     }

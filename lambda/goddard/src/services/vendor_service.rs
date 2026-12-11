@@ -6,8 +6,8 @@ use uuid::Uuid;
 use crate::{
     dao::school_dao::SchoolDao,
     dao::{
-        AdminPermissionDao, AuthDao, OfferLetterDao, VendorDao, VendorFormAssignmentDao, VendorFormSubmissionDao,
-        VendorFormTemplateDao,
+        AdminPermissionDao, AuthDao, EmployeeFormAssignmentDao, EmployeeFormSubmissionDao,
+        EmployeeFormTemplateDao, OfferLetterDao, VendorDao,
     },
     error::{ApiResult, AppError},
     models::document_request::{
@@ -40,9 +40,9 @@ use crate::{
 
 pub struct VendorService {
     vendor_dao: VendorDao,
-    vendor_form_template_dao: VendorFormTemplateDao,
-    vendor_form_assignment_dao: VendorFormAssignmentDao,
-    vendor_form_submission_dao: VendorFormSubmissionDao,
+    employee_form_template_dao: EmployeeFormTemplateDao,
+    employee_form_assignment_dao: EmployeeFormAssignmentDao,
+    employee_form_submission_dao: EmployeeFormSubmissionDao,
     auth_dao: AuthDao,
     school_dao: SchoolDao,
     supabase_client: SupabaseClient,
@@ -60,9 +60,9 @@ impl VendorService {
 
     pub fn new(
         vendor_dao: VendorDao,
-        vendor_form_template_dao: VendorFormTemplateDao,
-        vendor_form_assignment_dao: VendorFormAssignmentDao,
-        vendor_form_submission_dao: VendorFormSubmissionDao,
+        employee_form_template_dao: EmployeeFormTemplateDao,
+        employee_form_assignment_dao: EmployeeFormAssignmentDao,
+        employee_form_submission_dao: EmployeeFormSubmissionDao,
         auth_dao: AuthDao,
         school_dao: SchoolDao,
         supabase_client: SupabaseClient,
@@ -74,9 +74,9 @@ impl VendorService {
     ) -> Self {
         Self {
             vendor_dao,
-            vendor_form_template_dao,
-            vendor_form_assignment_dao,
-            vendor_form_submission_dao,
+            employee_form_template_dao,
+            employee_form_assignment_dao,
+            employee_form_submission_dao,
             auth_dao,
             school_dao,
             supabase_client,
@@ -666,18 +666,21 @@ impl VendorService {
     }
 
     async fn auto_assign_default_vendor_forms(&self, school_id: Uuid, vendor_id: Uuid, user_id: Uuid) {
-        let templates = match self.vendor_form_template_dao.get_school_default_templates(school_id).await {
+        let templates = match self.employee_form_template_dao.get_school_default_templates(school_id).await {
             Ok(t) => t,
             Err(e) => {
                 tracing::warn!(%school_id, %vendor_id, "Failed to fetch default vendor forms: {}", e);
                 return;
             }
         };
-        if templates.is_empty() {
+        let vendor_templates: Vec<_> = templates.iter()
+            .filter(|t| t.applicable_roles.as_ref().map_or(false, |r| r.contains(&"vendor".to_string())))
+            .collect();
+        if vendor_templates.is_empty() {
             return;
         }
-        let pairs: Vec<(Uuid, bool)> = templates.iter().map(|t| (t.id, t.is_required.unwrap_or(false))).collect();
-        if let Err(e) = self.vendor_form_assignment_dao
+        let pairs: Vec<(Uuid, bool)> = vendor_templates.iter().map(|t| (t.id, t.is_required.unwrap_or(false))).collect();
+        if let Err(e) = self.employee_form_assignment_dao
             .assign_default_templates_to_vendor(school_id, vendor_id, user_id, &pairs)
             .await
         {
@@ -766,31 +769,37 @@ impl VendorService {
         &self,
         req: CreateVendorFormTemplateRequest,
     ) -> ApiResult<VendorFormTemplate> {
-        self.vendor_form_template_dao.create_template(&req).await
+        let emp_req: crate::models::employee::CreateEmployeeFormTemplateRequest = req.into();
+        self.employee_form_template_dao.create_template(&emp_req).await.map(Into::into)
     }
 
     pub async fn get_form_templates(
         &self,
         school_id: Uuid,
     ) -> ApiResult<Vec<VendorFormTemplate>> {
-        self.vendor_form_template_dao.get_templates_by_school(school_id).await
+        let templates = self.employee_form_template_dao.get_templates_by_school(school_id).await?;
+        Ok(templates.into_iter()
+            .filter(|t| t.applicable_roles.as_ref().map_or(false, |r| r.contains(&"vendor".to_string())))
+            .map(Into::into)
+            .collect())
     }
 
     pub async fn update_form_template(
         &self,
         req: UpdateVendorFormTemplateRequest,
     ) -> ApiResult<VendorFormTemplate> {
-        self.vendor_form_template_dao.update_template(&req).await
+        let emp_req: crate::models::employee::UpdateEmployeeFormTemplateRequest = req.into();
+        self.employee_form_template_dao.update_template(&emp_req).await.map(Into::into)
     }
 
     pub async fn delete_form_template(&self, form_id: Uuid, school_id: Uuid) -> ApiResult<()> {
         self.ensure_enabled(school_id).await?;
         let pdf_key = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .get_template_by_id(form_id, school_id)
             .await?
             .and_then(|template| template.pdf_storage_key);
-        self.vendor_form_template_dao.delete_template(form_id, school_id).await?;
+        self.employee_form_template_dao.delete_template(form_id, school_id).await?;
         if let Some(key) = pdf_key {
             if let Err(error) = self.upload_service.delete_document_object(&key).await {
                 tracing::warn!("Unable to remove deleted vendor template PDF: {}", error);
@@ -813,7 +822,7 @@ impl VendorService {
                 "Upload a PDF template no larger than 10 MB".into(),
             ));
         }
-        self.vendor_form_template_dao
+        self.employee_form_template_dao
             .get_template_by_id(id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form template not found".into()))?;
@@ -851,12 +860,12 @@ impl VendorService {
             .verify_document_object(&data.storage_key, &data.content_type, data.file_size_bytes)
             .await?;
         let previous = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .get_template_by_id(id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form template not found".into()))?;
         let updated = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .set_pdf(id, school_id, &data.storage_key, &data.file_name, &data.content_type, data.file_size_bytes)
             .await?;
         if let Some(old_key) = previous.pdf_storage_key.filter(|key| key != &data.storage_key) {
@@ -864,7 +873,7 @@ impl VendorService {
                 tracing::warn!("Unable to remove replaced vendor template PDF: {}", error);
             }
         }
-        Ok(updated)
+        Ok(updated.into())
     }
 
     pub async fn vendor_template_pdf_access_url(
@@ -874,7 +883,7 @@ impl VendorService {
         download: bool,
     ) -> ApiResult<FileAccessResponse> {
         let template = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .get_template_by_id(id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form template not found".into()))?;
@@ -889,7 +898,7 @@ impl VendorService {
 
     pub async fn remove_vendor_template_pdf(&self, id: Uuid, school_id: Uuid) -> ApiResult<()> {
         self.ensure_enabled(school_id).await?;
-        if let Some(key) = self.vendor_form_template_dao.clear_pdf(id, school_id).await? {
+        if let Some(key) = self.employee_form_template_dao.clear_pdf(id, school_id).await? {
             self.upload_service.delete_document_object(&key).await?;
         }
         Ok(())
@@ -909,7 +918,7 @@ impl VendorService {
             .ok_or_else(|| AppError::NotFound("Vendor not found".to_string()))?;
 
         let template = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .get_template_by_id(req.vendor_form_template_id, req.school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form template not found".to_string()))?;
@@ -917,10 +926,9 @@ impl VendorService {
         let is_required = req.is_required.unwrap_or(false);
 
         let assignment = self
-            .vendor_form_assignment_dao
-            .create_assignment(
+            .employee_form_assignment_dao
+            .create_vendor_assignment(
                 req.vendor_id,
-                vendor.user_id,
                 req.school_id,
                 req.vendor_form_template_id,
                 assigned_by,
@@ -944,7 +952,7 @@ impl VendorService {
             }
         });
 
-        Ok(assignment)
+        Ok(assignment.into())
     }
 
     pub async fn assign_form_to_all_vendors(
@@ -953,7 +961,7 @@ impl VendorService {
         assigned_by: Uuid,
     ) -> ApiResult<AssignVendorFormToSchoolResponse> {
         let template = self
-            .vendor_form_template_dao
+            .employee_form_template_dao
             .get_template_by_id(req.vendor_form_template_id, req.school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form template not found".to_string()))?;
@@ -965,7 +973,7 @@ impl VendorService {
         }
 
         let (total_active_staff, already_assigned, newly_assigned) = self
-            .vendor_form_assignment_dao
+            .employee_form_assignment_dao
             .assign_template_to_school_vendors(
                 req.school_id,
                 req.vendor_form_template_id,
@@ -987,16 +995,17 @@ impl VendorService {
         &self,
         vendor_id: Uuid,
     ) -> ApiResult<Vec<VendorFormAssignmentWithTemplate>> {
-        let mut assignments = self.vendor_form_assignment_dao.get_assignments_by_vendor(vendor_id).await?;
+        let assignments = self.employee_form_assignment_dao.get_assignments_by_vendor_id(vendor_id).await?;
         let s3_base_url = std::env::var("S3_BASE_URL").unwrap_or_default();
-        for a in &mut assignments {
+        let mut result: Vec<VendorFormAssignmentWithTemplate> = assignments.into_iter().map(Into::into).collect();
+        for a in &mut result {
             if a.submission_source.as_deref() == Some("manual_upload") {
                 if let Some(key) = &a.manual_pdf_storage_key {
                     a.recent_pdf_link = Some(format!("{}/{}", s3_base_url.trim_end_matches('/'), key));
                 }
             }
         }
-        Ok(assignments)
+        Ok(result)
     }
 
     pub async fn get_assignments_by_school(
@@ -1004,23 +1013,27 @@ impl VendorService {
         school_id: Uuid,
     ) -> ApiResult<Vec<VendorFormAssignmentWithTemplate>> {
         self.ensure_enabled(school_id).await?;
-        let mut assignments = self.vendor_form_assignment_dao.get_assignments_by_school(school_id).await?;
+        let all = self.employee_form_assignment_dao.get_assignments_by_school(school_id).await?;
         let s3_base_url = std::env::var("S3_BASE_URL").unwrap_or_default();
-        for a in &mut assignments {
+        let mut result: Vec<VendorFormAssignmentWithTemplate> = all.into_iter()
+            .filter(|a| a.vendor_id.is_some())
+            .map(Into::into)
+            .collect();
+        for a in &mut result {
             if a.submission_source.as_deref() == Some("manual_upload") {
                 if let Some(key) = &a.manual_pdf_storage_key {
                     a.recent_pdf_link = Some(format!("{}/{}", s3_base_url.trim_end_matches('/'), key));
                 }
             }
         }
-        Ok(assignments)
+        Ok(result)
     }
 
     pub async fn get_review_queue(
         &self,
         query: &FormReviewQueueQuery,
     ) -> ApiResult<Vec<VendorFormReviewQueueItem>> {
-        let mut items = self.vendor_form_assignment_dao.get_review_queue(query.school_id).await?;
+        let mut items = self.employee_form_assignment_dao.get_vendor_review_queue(query.school_id).await?;
         if let Some(form_template_id) = query.form_template_id {
             items.retain(|item| item.form_template_id == form_template_id);
         }
@@ -1054,7 +1067,7 @@ impl VendorService {
         reviewer_id: Uuid,
     ) -> ApiResult<VendorFormAssignment> {
         let assignment = self
-            .vendor_form_assignment_dao
+            .employee_form_assignment_dao
             .review_assignment(
                 req.assignment_id,
                 req.school_id,
@@ -1073,8 +1086,8 @@ impl VendorService {
             Ok(None)
         };
         let template = self
-            .vendor_form_template_dao
-            .get_template_by_id(assignment.vendor_form_template_id, req.school_id)
+            .employee_form_template_dao
+            .get_template_by_id(assignment.employee_form_template_id, req.school_id)
             .await;
 
         if let (Ok(Some(v)), Ok(Some(tpl))) = (vendor, template) {
@@ -1094,7 +1107,7 @@ impl VendorService {
             });
         }
 
-        Ok(assignment)
+        Ok(assignment.into())
     }
 
     pub async fn bulk_review_vendor_form_assignments(
@@ -1108,16 +1121,18 @@ impl VendorService {
         if request.status != "approved" && request.status != "rejected" {
             return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string()));
         }
-        let count = self.vendor_form_assignment_dao
-            .bulk_review_vendor_form_assignments(&request, auth_user_id)
+        let emp_req: crate::models::employee::BulkReviewEmployeeFormAssignmentRequest = request.into();
+        let count = self.employee_form_assignment_dao
+            .bulk_review_employee_form_assignments(&emp_req, auth_user_id)
             .await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: count as i64 })
     }
 
     pub async fn get_assignment_details(&self, assignment_id: Uuid) -> ApiResult<(Uuid, Option<Uuid>, Uuid)> {
-        self.vendor_form_assignment_dao
+        self.employee_form_assignment_dao
             .get_assignment_details(assignment_id)
             .await?
+            .map(|(school_id, _employee_id, vendor_id, template_id)| (school_id, vendor_id, template_id))
             .ok_or_else(|| AppError::NotFound("Vendor form assignment not found".into()))
     }
 
@@ -1125,16 +1140,18 @@ impl VendorService {
         if req.notes.trim().is_empty() {
             return Err(AppError::Validation("Revocation reason is required".into()));
         }
-        self.vendor_form_assignment_dao.revoke_assignment(&req).await
+        let emp_req: crate::models::employee::RevokeEmployeeFormAssignmentRequest = req.into();
+        self.employee_form_assignment_dao.revoke_assignment(&emp_req).await.map(Into::into)
     }
 
     pub async fn update_form_metadata(&self, id: Uuid, school_id: Uuid, req: UpdateVendorFormMetadataRequest) -> ApiResult<VendorFormAssignment> {
-        self.vendor_form_assignment_dao.update_approved_metadata(id, school_id, &req).await
+        let emp_req: crate::models::employee::UpdateEmployeeFormMetadataRequest = req.into();
+        self.employee_form_assignment_dao.update_approved_metadata(id, school_id, &emp_req).await.map(Into::into)
     }
 
     pub async fn delete_assignment(&self, assignment_id: Uuid, school_id: Uuid) -> ApiResult<()> {
         self.ensure_enabled(school_id).await?;
-        self.vendor_form_assignment_dao.delete_assignment(assignment_id, school_id).await
+        self.employee_form_assignment_dao.delete_assignment(assignment_id, school_id).await
     }
 
     pub async fn bulk_delete_vendor_form_assignments(
@@ -1142,15 +1159,15 @@ impl VendorService {
         request: crate::models::vendor::BulkDeleteVendorFormAssignmentRequest,
     ) -> ApiResult<crate::models::student_form_assignment_review::BulkActionResponse> {
         self.ensure_enabled(request.school_id).await?;
-        let n = self.vendor_form_assignment_dao.bulk_delete(&request).await?;
+        let emp_req: crate::models::employee::BulkDeleteEmployeeFormAssignmentRequest = request.into();
+        let n = self.employee_form_assignment_dao.bulk_delete(&emp_req).await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: n as i64 })
     }
 
     pub async fn hard_delete_form_assignment(&self, assignment_id: Uuid, req: HardDeleteVendorFormAssignmentRequest, auth: &crate::middleware::auth::AuthContext) -> ApiResult<()> {
-        // Uses employee management permissions until vendor-specific ones are added to admin_permission.rs
         use crate::models::admin_permission::{EMPLOYEE_FORMS, MANAGE_EMPLOYEES};
         self.admin_permissions.ensure_any_permission(auth, &[EMPLOYEE_FORMS, MANAGE_EMPLOYEES]).await?;
-        self.vendor_form_assignment_dao.hard_delete(assignment_id, req.school_id, auth.user_id, &req.reason).await
+        self.employee_form_assignment_dao.hard_delete(assignment_id, req.school_id, auth.user_id, &req.reason).await
     }
 
     // ─── Form Submissions (Fillout webhook) ─────────────────────────────────────
@@ -1165,16 +1182,17 @@ impl VendorService {
         pdf_link: Option<&str>,
         submitted_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> ApiResult<VendorFormSubmission> {
-        let (school_id, vendor_id, template_id) = self
-            .vendor_form_assignment_dao
+        let (school_id, _employee_id, vendor_id, template_id) = self
+            .employee_form_assignment_dao
             .get_assignment_details(assignment_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Vendor form assignment not found".to_string()))?;
 
         let submission = self
-            .vendor_form_submission_dao
+            .employee_form_submission_dao
             .upsert_submission(
                 school_id,
+                None,
                 vendor_id,
                 assignment_id,
                 template_id,
@@ -1188,25 +1206,27 @@ impl VendorService {
             .await?;
 
         let _ = self
-            .vendor_form_assignment_dao
+            .employee_form_assignment_dao
             .update_assignment_status(assignment_id, "in_progress", edit_link, pdf_link)
             .await;
 
-        Ok(submission)
+        Ok(submission.into())
     }
 
     pub async fn get_submission_by_assignment(
         &self,
         assignment_id: Uuid,
     ) -> ApiResult<Option<VendorFormSubmission>> {
-        self.vendor_form_submission_dao.get_submission_by_assignment(assignment_id).await
+        self.employee_form_submission_dao.get_submission_by_assignment(assignment_id).await
+            .map(|opt| opt.map(Into::into))
     }
 
     pub async fn get_submissions_by_vendor(
         &self,
         vendor_id: Uuid,
     ) -> ApiResult<Vec<VendorFormSubmission>> {
-        self.vendor_form_submission_dao.get_submissions_by_vendor(vendor_id).await
+        self.employee_form_submission_dao.get_submissions_by_vendor_id(vendor_id).await
+            .map(|v| v.into_iter().map(Into::into).collect())
     }
 
     // ─── Bulk Reminders ─────────────────────────────────────────────────────────
@@ -1284,7 +1304,7 @@ impl VendorService {
         self.upload_service
             .verify_document_object(&req.storage_key, "application/pdf", req.file_size_bytes)
             .await?;
-        let assignment = self.vendor_form_assignment_dao
+        let assignment = self.employee_form_assignment_dao
             .complete_manual_pdf_upload(
                 assignment_id,
                 school_id,
@@ -1297,7 +1317,7 @@ impl VendorService {
                 approved_form_name.as_deref(),
             )
             .await?;
-        Ok(assignment)
+        Ok(assignment.into())
     }
 
     pub async fn get_vendor_manual_pdf_access_url(
@@ -1305,7 +1325,7 @@ impl VendorService {
         assignment_id: Uuid,
         school_id: Uuid,
     ) -> Result<String, AppError> {
-        let storage_key = self.vendor_form_assignment_dao
+        let storage_key = self.employee_form_assignment_dao
             .get_manual_pdf_storage_key(assignment_id, school_id)
             .await?
             .ok_or_else(|| AppError::NotFound("Manual PDF not found".to_string()))?;
@@ -1318,11 +1338,11 @@ impl VendorService {
         assignment_id: Uuid,
         school_id: Uuid,
     ) -> Result<VendorFormAssignment, AppError> {
-        if let Ok(Some(storage_key)) = self.vendor_form_assignment_dao.get_manual_pdf_storage_key(assignment_id, school_id).await {
+        if let Ok(Some(storage_key)) = self.employee_form_assignment_dao.get_manual_pdf_storage_key(assignment_id, school_id).await {
             let _ = self.upload_service.delete_document_object(&storage_key).await;
         }
-        let assignment = self.vendor_form_assignment_dao.remove_manual_pdf(assignment_id, school_id).await?;
-        Ok(assignment)
+        let assignment = self.employee_form_assignment_dao.remove_manual_pdf(assignment_id, school_id).await?;
+        Ok(assignment.into())
     }
 
     pub async fn upload_vendor_manual_pdf(
@@ -1343,7 +1363,7 @@ impl VendorService {
             school_id, assignment_id, Uuid::new_v4()
         );
         self.upload_service.upload_document(&storage_key, file_bytes.clone(), "application/pdf").await?;
-        let assignment = self.vendor_form_assignment_dao
+        let assignment = self.employee_form_assignment_dao
             .complete_manual_pdf_upload(
                 assignment_id,
                 school_id,
@@ -1356,27 +1376,33 @@ impl VendorService {
                 approved_form_name.as_deref(),
             )
             .await?;
-        Ok(assignment)
+        Ok(assignment.into())
     }
 
     pub async fn list_form_assignments_by_template(&self, q: &ListVendorFormsByTemplateQuery) -> ApiResult<Vec<VendorFormAssignmentDetailItem>> {
-        self.vendor_form_assignment_dao.list_by_template(q).await
+        let emp_q: crate::models::employee::ListEmployeeFormsByTemplateQuery = q.clone().into();
+        self.employee_form_assignment_dao.list_by_template(&emp_q).await
+            .map(|v| v.into_iter().map(Into::into).collect())
     }
 
     pub async fn get_my_form_assignments(
         &self,
         user_id: Uuid,
     ) -> ApiResult<Vec<VendorFormAssignmentWithTemplate>> {
-        let mut assignments = self.vendor_form_assignment_dao.get_assignments_by_user_id(user_id).await?;
+        let assignments = self.employee_form_assignment_dao.get_assignments_by_user_id(user_id).await?;
         let s3_base_url = std::env::var("S3_BASE_URL").unwrap_or_default();
-        for a in &mut assignments {
+        let mut result: Vec<VendorFormAssignmentWithTemplate> = assignments.into_iter()
+            .filter(|a| a.vendor_id.is_some())
+            .map(Into::into)
+            .collect();
+        for a in &mut result {
             if a.submission_source.as_deref() == Some("manual_upload") {
                 if let Some(key) = &a.manual_pdf_storage_key {
                     a.recent_pdf_link = Some(format!("{}/{}", s3_base_url.trim_end_matches('/'), key));
                 }
             }
         }
-        Ok(assignments)
+        Ok(result)
     }
 
     pub async fn get_school_members(&self, school_id: Uuid) -> ApiResult<Vec<VendorSchoolMember>> {

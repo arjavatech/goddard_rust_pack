@@ -181,7 +181,7 @@ use dao::{
     EmployeeFormSubmissionDao, EmployeeFormTemplateDao, EnrollmentDao, FormSubmissionDao,
     FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, OwnerDao,
     PortalDao, RequestDao, SchoolDao, StudentFormAssignmentDao, SurveyDao, TapTimeMappingDao,
-    VendorDao, VendorFormAssignmentDao, VendorFormSubmissionDao, VendorFormTemplateDao,
+    VendorDao,
 };
 use middleware::auth::{
     api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
@@ -424,9 +424,9 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
 
     let vendor_service = Arc::new(VendorService::new(
         VendorDao::new(pool.clone()),
-        VendorFormTemplateDao::new(pool.clone()),
-        VendorFormAssignmentDao::new(pool.clone()),
-        VendorFormSubmissionDao::new(pool.clone()),
+        EmployeeFormTemplateDao::new(pool.clone()),
+        EmployeeFormAssignmentDao::new(pool.clone()),
+        EmployeeFormSubmissionDao::new(pool.clone()),
         auth_dao.clone(),
         school_dao.clone(),
         supabase_client.clone(),

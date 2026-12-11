@@ -62,13 +62,15 @@ pub struct EmployeeFormTemplate {
     pub is_active: Option<bool>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
+    pub applicable_roles: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct EmployeeFormAssignment {
     pub id: Uuid,
     pub school_id: Uuid,
-    pub employee_id: Option<Uuid>, // None for admin assignments
+    pub employee_id: Option<Uuid>,
+    pub vendor_id: Option<Uuid>,
     pub user_id: Uuid,
     pub employee_form_template_id: Uuid,
     pub assignment_source: Option<String>,
@@ -98,7 +100,8 @@ pub struct EmployeeFormAssignment {
 pub struct EmployeeFormAssignmentWithTemplate {
     pub id: Uuid,
     pub school_id: Uuid,
-    pub employee_id: Option<Uuid>, // None for admin assignments
+    pub employee_id: Option<Uuid>,
+    pub vendor_id: Option<Uuid>,
     pub user_id: Uuid,
     pub employee_form_template_id: Uuid,
     pub form_name: String,
@@ -131,7 +134,8 @@ pub struct EmployeeFormAssignmentWithTemplate {
 pub struct EmployeeFormSubmission {
     pub id: Uuid,
     pub school_id: Uuid,
-    pub employee_id: Option<Uuid>, // None for admin form submissions
+    pub employee_id: Option<Uuid>,
+    pub vendor_id: Option<Uuid>,
     pub employee_form_assignment_id: Uuid,
     pub employee_form_template_id: Uuid,
     pub fillout_submission_id: String,
@@ -231,6 +235,8 @@ pub struct CreateEmployeeFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    #[serde(skip_deserializing)]
+    pub applicable_roles: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]

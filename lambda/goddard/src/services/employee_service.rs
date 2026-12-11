@@ -1071,7 +1071,7 @@ impl EmployeeService {
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: count as i64 })
     }
 
-    pub async fn get_assignment_details(&self, assignment_id: Uuid) -> ApiResult<(Uuid, Option<Uuid>, Uuid)> {
+    pub async fn get_assignment_details(&self, assignment_id: Uuid) -> ApiResult<(Uuid, Option<Uuid>, Option<Uuid>, Uuid)> {
         self.employee_form_assignment_dao
             .get_assignment_details(assignment_id)
             .await?
@@ -1123,7 +1123,7 @@ impl EmployeeService {
         pdf_link: Option<&str>,
         submitted_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> ApiResult<EmployeeFormSubmission> {
-        let (school_id, employee_id, template_id) = self
+        let (school_id, employee_id, _vendor_id, template_id) = self
             .employee_form_assignment_dao
             .get_assignment_details(assignment_id)
             .await?
@@ -1134,6 +1134,7 @@ impl EmployeeService {
             .upsert_submission(
                 school_id,
                 employee_id,
+                None,
                 assignment_id,
                 template_id,
                 fillout_submission_id,

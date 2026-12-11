@@ -2,6 +2,14 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
+use crate::models::employee::{
+    EmployeeFormTemplate, EmployeeFormAssignment, EmployeeFormAssignmentWithTemplate,
+    EmployeeFormSubmission, EmployeeFormAssignmentDetailItem,
+    CreateEmployeeFormTemplateRequest, UpdateEmployeeFormTemplateRequest,
+    BulkReviewEmployeeFormAssignmentRequest, RevokeEmployeeFormAssignmentRequest,
+    UpdateEmployeeFormMetadataRequest, BulkDeleteEmployeeFormAssignmentRequest,
+    ListEmployeeFormsByTemplateQuery,
+};
 
 // ─── Core DB structs ─────────────────────────────────────────────────────────
 
@@ -401,7 +409,7 @@ pub struct VendorManualPdfCompleteUploadRequest {
     pub uploaded_by: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ListVendorFormsByTemplateQuery {
     pub school_id: Uuid,
     pub form_template_id: Option<Uuid>,
@@ -521,4 +529,219 @@ pub struct VendorOfferLetterWebhookPayload {
     pub pdf_link: Option<String>,
     pub rejection_reason: Option<String>,
     pub submitted_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+// ─── From conversions (employee → vendor types) ───────────────────────────────
+
+impl From<EmployeeFormTemplate> for VendorFormTemplate {
+    fn from(e: EmployeeFormTemplate) -> Self {
+        VendorFormTemplate {
+            id: e.id,
+            school_id: e.school_id,
+            form_name: e.form_name,
+            form_type: e.form_type,
+            fillout_form_id: e.fillout_form_id,
+            pdf_storage_key: e.pdf_storage_key,
+            pdf_file_name: e.pdf_file_name,
+            pdf_content_type: e.pdf_content_type,
+            pdf_file_size_bytes: e.pdf_file_size_bytes,
+            pdf_uploaded_at: e.pdf_uploaded_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            due_date: e.due_date,
+            status: e.status,
+            is_required: e.is_required,
+            display_order: e.display_order,
+            is_active: e.is_active,
+            created_at: e.created_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            updated_at: e.updated_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+        }
+    }
+}
+
+impl From<EmployeeFormAssignment> for VendorFormAssignment {
+    fn from(e: EmployeeFormAssignment) -> Self {
+        VendorFormAssignment {
+            id: e.id,
+            school_id: e.school_id,
+            vendor_id: e.vendor_id,
+            user_id: e.user_id,
+            vendor_form_template_id: e.employee_form_template_id,
+            assignment_source: e.assignment_source,
+            status: e.status,
+            is_required: e.is_required,
+            assigned_by: e.assigned_by,
+            assigned_at: e.assigned_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            approved_by: e.approved_by,
+            approved_on: e.approved_on.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            notes: e.notes,
+            recent_edit_link: e.recent_edit_link,
+            recent_pdf_link: e.recent_pdf_link,
+            is_active: e.is_active,
+            created_at: e.created_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            updated_at: e.updated_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            submission_source: e.submission_source,
+            manual_pdf_storage_key: e.manual_pdf_storage_key,
+            manual_pdf_file_name: e.manual_pdf_file_name,
+            manual_pdf_content_type: e.manual_pdf_content_type,
+            manual_pdf_file_size_bytes: e.manual_pdf_file_size_bytes,
+            manual_pdf_uploaded_at: e.manual_pdf_uploaded_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            manual_pdf_uploaded_by: e.manual_pdf_uploaded_by,
+            approved_form_name: e.approved_form_name,
+        }
+    }
+}
+
+impl From<EmployeeFormAssignmentWithTemplate> for VendorFormAssignmentWithTemplate {
+    fn from(e: EmployeeFormAssignmentWithTemplate) -> Self {
+        VendorFormAssignmentWithTemplate {
+            id: e.id,
+            school_id: e.school_id,
+            vendor_id: e.vendor_id,
+            user_id: e.user_id,
+            vendor_form_template_id: e.employee_form_template_id,
+            form_name: e.form_name,
+            fillout_form_id: e.fillout_form_id,
+            due_date: e.due_date,
+            assignment_source: e.assignment_source,
+            status: e.status,
+            is_required: e.is_required,
+            assigned_by: e.assigned_by,
+            assigned_at: e.assigned_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            approved_by: e.approved_by,
+            approved_on: e.approved_on.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            notes: e.notes,
+            recent_edit_link: e.recent_edit_link,
+            recent_pdf_link: e.recent_pdf_link,
+            vendor_first_name: e.employee_first_name,
+            vendor_last_name: e.employee_last_name,
+            vendor_email: e.employee_email,
+            submission_source: e.submission_source,
+            manual_pdf_storage_key: e.manual_pdf_storage_key,
+            manual_pdf_file_name: e.manual_pdf_file_name,
+            manual_pdf_content_type: e.manual_pdf_content_type,
+            manual_pdf_file_size_bytes: e.manual_pdf_file_size_bytes,
+            manual_pdf_uploaded_at: e.manual_pdf_uploaded_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            manual_pdf_uploaded_by: e.manual_pdf_uploaded_by,
+            approved_form_name: e.approved_form_name,
+        }
+    }
+}
+
+impl From<EmployeeFormSubmission> for VendorFormSubmission {
+    fn from(e: EmployeeFormSubmission) -> Self {
+        VendorFormSubmission {
+            id: e.id,
+            school_id: e.school_id,
+            vendor_id: e.vendor_id,
+            vendor_form_assignment_id: e.employee_form_assignment_id,
+            vendor_form_template_id: e.employee_form_template_id,
+            fillout_submission_id: e.fillout_submission_id,
+            form_data: e.form_data,
+            metadata: e.metadata,
+            status: e.status,
+            revision_number: e.revision_number,
+            edit_link: e.edit_link,
+            pdf_link: e.pdf_link,
+            submitted_at: e.submitted_at,
+            created_at: e.created_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+        }
+    }
+}
+
+impl From<EmployeeFormAssignmentDetailItem> for VendorFormAssignmentDetailItem {
+    fn from(e: EmployeeFormAssignmentDetailItem) -> Self {
+        VendorFormAssignmentDetailItem {
+            id: e.id,
+            vendor_id: e.vendor_id,
+            vendor_form_template_id: e.employee_form_template_id,
+            form_name: e.form_name,
+            status: e.status,
+            vendor_name: e.employee_name,
+            vendor_email: e.employee_email,
+            assigned_at: e.assigned_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
+            assignee_type: e.assignee_type,
+        }
+    }
+}
+
+impl From<CreateVendorFormTemplateRequest> for CreateEmployeeFormTemplateRequest {
+    fn from(v: CreateVendorFormTemplateRequest) -> Self {
+        CreateEmployeeFormTemplateRequest {
+            school_id: v.school_id,
+            form_name: v.form_name,
+            form_type: v.form_type,
+            fillout_form_id: v.fillout_form_id,
+            due_date: v.due_date,
+            status: v.status,
+            is_required: v.is_required,
+            display_order: v.display_order,
+            applicable_roles: Some(vec!["vendor".to_string()]),
+        }
+    }
+}
+
+impl From<UpdateVendorFormTemplateRequest> for UpdateEmployeeFormTemplateRequest {
+    fn from(v: UpdateVendorFormTemplateRequest) -> Self {
+        UpdateEmployeeFormTemplateRequest {
+            id: v.id,
+            school_id: v.school_id,
+            form_name: v.form_name,
+            form_type: v.form_type,
+            fillout_form_id: v.fillout_form_id,
+            due_date: v.due_date,
+            status: v.status,
+            is_required: v.is_required,
+            display_order: v.display_order,
+        }
+    }
+}
+
+impl From<BulkReviewVendorFormAssignmentRequest> for BulkReviewEmployeeFormAssignmentRequest {
+    fn from(v: BulkReviewVendorFormAssignmentRequest) -> Self {
+        BulkReviewEmployeeFormAssignmentRequest {
+            assignment_ids: v.assignment_ids,
+            school_id: v.school_id,
+            status: v.status,
+            notes: v.notes,
+        }
+    }
+}
+
+impl From<RevokeVendorFormAssignmentRequest> for RevokeEmployeeFormAssignmentRequest {
+    fn from(v: RevokeVendorFormAssignmentRequest) -> Self {
+        RevokeEmployeeFormAssignmentRequest {
+            assignment_id: v.assignment_id,
+            notes: v.notes,
+            revoked_by: v.revoked_by,
+            target_status: v.target_status,
+        }
+    }
+}
+
+impl From<UpdateVendorFormMetadataRequest> for UpdateEmployeeFormMetadataRequest {
+    fn from(v: UpdateVendorFormMetadataRequest) -> Self {
+        UpdateEmployeeFormMetadataRequest {
+            school_id: v.school_id,
+            approved_form_name: v.approved_form_name,
+        }
+    }
+}
+
+impl From<BulkDeleteVendorFormAssignmentRequest> for BulkDeleteEmployeeFormAssignmentRequest {
+    fn from(v: BulkDeleteVendorFormAssignmentRequest) -> Self {
+        BulkDeleteEmployeeFormAssignmentRequest {
+            school_id: v.school_id,
+            assignment_ids: v.assignment_ids,
+        }
+    }
+}
+
+impl From<ListVendorFormsByTemplateQuery> for ListEmployeeFormsByTemplateQuery {
+    fn from(v: ListVendorFormsByTemplateQuery) -> Self {
+        ListEmployeeFormsByTemplateQuery {
+            school_id: v.school_id,
+            form_template_id: v.form_template_id,
+            status: v.status,
+            search: v.search,
+        }
+    }
 }

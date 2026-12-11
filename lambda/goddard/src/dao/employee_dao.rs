@@ -272,6 +272,10 @@ impl EmployeeDao {
              SELECT u.id, u.first_name, u.last_name, u.email, 'admin'::text AS member_type
              FROM users u
              WHERE u.school_id = $1 AND u.role = 'Admin' AND (u.is_active = true OR u.is_active IS NULL)
+             UNION ALL
+             SELECT v.id, u.first_name, u.last_name, u.email, 'vendor'::text AS member_type
+             FROM vendors v JOIN users u ON u.id = v.user_id
+             WHERE v.school_id = $1 AND (v.is_active = true OR v.is_active IS NULL)
              ORDER BY first_name, last_name",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to get school members: {}", e)))?;

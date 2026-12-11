@@ -146,6 +146,12 @@ impl DocumentRequestDao {
                         'admin'::text AS recipient_type
                  FROM users u
                  WHERE u.school_id=$1 AND u.role='Admin' AND COALESCE(u.is_active,true)=true
+                 UNION ALL
+                 SELECT v.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
+                        EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND vendor_id=v.id) AS is_assigned,
+                        'vendor'::text AS recipient_type
+                 FROM vendors v JOIN users u ON u.id=v.user_id
+                 WHERE v.school_id=$1 AND COALESCE(v.is_active,true)=true
                  ORDER BY 2",
                 &[&school_id, &rid],
             ).await
@@ -224,23 +230,36 @@ impl DocumentRequestDao {
                 emp_count + admin_count
             }
         } else {
-            let ids = if audience == "student" {
-                body.child_ids.as_deref().unwrap_or(&[])
-            } else if audience == "admin" {
-                body.admin_user_ids.as_deref().unwrap_or(&[])
-            } else {
-                body.employee_ids.as_deref().unwrap_or(&[])
-            };
-            if ids.is_empty() { return Err(AppError::Validation("Select at least one recipient".into())); }
             let mut count = 0u64;
-            for id in ids {
-                if audience == "student" {
+            if audience == "student" {
+                let ids = body.child_ids.as_deref().unwrap_or(&[]);
+                if ids.is_empty() { return Err(AppError::Validation("Select at least one recipient".into())); }
+                for id in ids {
                     count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, enrollment_id, child_id, assigned_at, created_at, updated_at) SELECT $1,$2,e.id,c.id,$3,$3,$3 FROM children c JOIN enrollments e ON e.child_id=c.id WHERE c.id=$4 AND c.school_id=$2 ON CONFLICT (document_request_id, child_id) DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
-                } else if audience == "admin" {
+                }
+            } else if audience == "admin" {
+                let ids = body.admin_user_ids.as_deref().unwrap_or(&[]);
+                if ids.is_empty() { return Err(AppError::Validation("Select at least one recipient".into())); }
+                for id in ids {
                     count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) VALUES ($1,$2,$4,$3,$3,$3) ON CONFLICT DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
-                } else {
+                }
+            } else {
+                // employee audience: handles employees, admins, and vendors
+                let emp_ids = body.employee_ids.as_deref().unwrap_or(&[]);
+                let admin_ids = body.admin_user_ids.as_deref().unwrap_or(&[]);
+                let vendor_ids = body.vendor_ids.as_deref().unwrap_or(&[]);
+                if emp_ids.is_empty() && admin_ids.is_empty() && vendor_ids.is_empty() {
+                    return Err(AppError::Validation("Select at least one recipient".into()));
+                }
+                for id in emp_ids {
                     count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at) SELECT $1,$2,e.id,$3,$3,$3 FROM employees e WHERE e.id=$4 AND e.school_id=$2 AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id) ON CONFLICT (document_request_id, employee_id) DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
                     count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) SELECT $1,$2,u.id,$3,$3,$3 FROM users u WHERE u.id=$4 AND u.school_id=$2 AND u.role='Admin' AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra JOIN employees e ON e.id=dra.employee_id WHERE dra.document_request_id=$1 AND e.user_id=u.id) ON CONFLICT DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+                }
+                for id in admin_ids {
+                    count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) VALUES ($1,$2,$4,$3,$3,$3) ON CONFLICT DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+                }
+                for id in vendor_ids {
+                    count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at) SELECT $1,$2,v.id,$3,$3,$3 FROM vendors v WHERE v.id=$4 AND v.school_id=$2 ON CONFLICT (document_request_id, vendor_id) DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
                 }
             }
             count
@@ -274,11 +293,11 @@ impl DocumentRequestDao {
         let recipient = recipient_user_id.map(|id| id.to_string());
         let sql = format!("SELECT a.id,a.document_request_id,a.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,a.status,
               CASE WHEN a.status IN ('pending','rejected') AND r.due_date IS NOT NULL AND r.due_date < school_local_now(a.school_id)::date THEN 'overdue' ELSE a.status END,
-              COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name),
-              p.first_name || ' ' || p.last_name,p.email,cl.name,COALESCE(u.email, au.email),a.submitted_at,a.reviewed_at,a.rejection_reason,a.latest_submission_id,s.original_file_name,s.content_type,s.file_size_bytes,
+              COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name, vu.first_name || ' ' || vu.last_name),
+              p.first_name || ' ' || p.last_name,p.email,cl.name,COALESCE(u.email, au.email, vu.email),a.submitted_at,a.reviewed_at,a.rejection_reason,a.latest_submission_id,s.original_file_name,s.content_type,s.file_size_bytes,
               (SELECT COUNT(*) FROM document_submissions ds WHERE ds.assignment_id=a.id),
               a.form_academic_year,a.approved_form_name,a.child_id,a.employee_id,a.admin_user_id,c.parent_id,
-              CASE WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role='Admin' THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END,
+              CASE WHEN a.vendor_id IS NOT NULL THEN 'vendor' WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role='Admin' THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END,
               r.validity_period_value,
               r.validity_period_unit,
               a.document_issued_on,
@@ -291,18 +310,20 @@ impl DocumentRequestDao {
                 WHEN a.document_expires_on <= school_local_now(a.school_id)::date + INTERVAL '2 days' THEN 'expiring_in_2_days'
                 WHEN a.document_expires_on <= school_local_now(a.school_id)::date + (COALESCE(r.expiry_reminder_days,14) || ' days')::INTERVAL THEN 'expiring_soon'
                 ELSE 'valid'
-              END AS expiry_status
+              END AS expiry_status,
+              a.vendor_id
               FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id
               LEFT JOIN children c ON c.id=a.child_id LEFT JOIN enrollments e ON e.id=a.enrollment_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN classrooms cl ON cl.id=e.classroom_id
               LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id
               LEFT JOIN users au ON au.id=a.admin_user_id
+              LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id
               LEFT JOIN document_submissions s ON s.id=a.latest_submission_id
               WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5)
-                AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,'') ILIKE '%' || $6 || '%')
+                AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%')
                 AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7)){extra}
               ORDER BY COALESCE(a.submitted_at,a.assigned_at) DESC LIMIT $8 OFFSET $9");
         let rows = client.query(&sql, &[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient,&limit,&offset]).await.map_err(|e| AppError::Database(e.to_string()))?;
-        let count_sql = format!("SELECT COUNT(*) FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id LEFT JOIN children c ON c.id=a.child_id LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN users au ON au.id=a.admin_user_id WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5) AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,'') ILIKE '%' || $6 || '%') AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7)){extra}");
+        let count_sql = format!("SELECT COUNT(*) FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id LEFT JOIN children c ON c.id=a.child_id LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN users au ON au.id=a.admin_user_id LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5) AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%') AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7)){extra}");
         let total:i64=client.query_one(&count_sql,&[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient]).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
         Ok(PagedDocumentAssignments { items: rows.iter().map(Self::assignment).collect(), total, page, limit })
     }
@@ -312,6 +333,7 @@ impl DocumentRequestDao {
         form_academic_year:row.try_get(23).ok().flatten(),approved_form_name:row.try_get(24).ok().flatten(),
         child_id:row.try_get(25).ok().flatten(),employee_id:row.try_get(26).ok().flatten(),admin_user_id:row.try_get(27).ok().flatten(),parent_id:row.try_get(28).ok().flatten(),assignee_type:row.try_get(29).ok().flatten(),
         validity_period_value:row.try_get(30).ok().flatten(),validity_period_unit:row.try_get(31).ok().flatten(),document_issued_on:row.try_get(32).ok().flatten(),document_expires_on:row.try_get(33).ok().flatten(),expiry_status:row.try_get(34).ok().flatten(),
+        vendor_id:row.try_get(35).ok().flatten(),
     }}
 
     pub async fn assignment_access(&self, assignment_id: Uuid, user_id: Uuid, admin: bool) -> ApiResult<(Uuid,String,String)> {

@@ -103,6 +103,7 @@ impl SchoolService {
                 response.survey_enabled = features.survey_enabled;
                 response.drive_enabled = features.drive_enabled;
                 response.offer_letter_enabled = features.offer_letter_enabled;
+                response.vendor_management_enabled = features.vendor_management_enabled;
                 Ok(response)
             },
             Ok(Err(e)) => {
@@ -174,6 +175,7 @@ impl SchoolService {
         response.survey_enabled = features.survey_enabled;
         response.drive_enabled = features.drive_enabled;
         response.offer_letter_enabled = features.offer_letter_enabled;
+        response.vendor_management_enabled = features.vendor_management_enabled;
         Ok(response)
     }
 
@@ -286,6 +288,7 @@ impl SchoolService {
             survey_enabled: request.school.survey_enabled,
             drive_enabled: request.school.drive_enabled,
             offer_letter_enabled: request.school.offer_letter_enabled,
+            vendor_management_enabled: request.school.vendor_management_enabled,
         };
 
         println!("[SchoolService] Creating school with 10s timeout");
@@ -367,6 +370,7 @@ impl SchoolService {
         school_response.survey_enabled = features.survey_enabled;
         school_response.drive_enabled = features.drive_enabled;
         school_response.offer_letter_enabled = features.offer_letter_enabled;
+        school_response.vendor_management_enabled = features.vendor_management_enabled;
         Ok(CreateSchoolWithOwnerResponse {
             school: school_response,
             owner: OwnerCreatedResponse {

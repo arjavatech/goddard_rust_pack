@@ -572,6 +572,20 @@ impl EmailService {
         self.dispatch(email, &subject, &html).await
     }
 
+    pub async fn send_vendor_invite_email(
+        &self,
+        email: &str,
+        first_name: &str,
+        last_name: &str,
+        invite_link: &str,
+        school_name: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("Welcome to {} — Vendor Access", school_name);
+        let html =
+            email_templates::vendor_invite_html(first_name, last_name, invite_link, school_name);
+        self.dispatch(email, &subject, &html).await
+    }
+
     pub async fn send_employee_invite_email(
         &self,
         email: &str,

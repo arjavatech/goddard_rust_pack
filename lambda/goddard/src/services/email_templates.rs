@@ -669,6 +669,32 @@ pub fn offer_letter_resend_html(
     render_shell(accent, &headline, &preheader, &body, &cta)
 }
 
+pub fn vendor_invite_html(
+    first_name: &str,
+    last_name: &str,
+    login_url: &str,
+    school_name: &str,
+) -> String {
+    let accent = "#1a5276";
+    let headline = format!("Welcome to {} — Vendor Access", html_escape(school_name));
+    let preheader = format!(
+        "You've been added as a vendor at {}. Log in to access your vendor portal.",
+        school_name
+    );
+
+    let body = format!(
+        r#"<p>Dear {first_name} {last_name},</p>
+          <p>You have been added as a vendor at <strong>{school}</strong>. You can now access your vendor portal by logging in with your email address.</p>
+          <p style="color:#555;font-size:14px;">Click the button below to set your password, or sign in with Google using this email address.</p>"#,
+        first_name = html_escape(first_name),
+        last_name = html_escape(last_name),
+        school = html_escape(school_name),
+    );
+
+    let cta = cta_button("Set Your Password", login_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}
+
 pub fn employee_invite_html(
     first_name: &str,
     last_name: &str,

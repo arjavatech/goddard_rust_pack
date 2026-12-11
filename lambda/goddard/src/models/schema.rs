@@ -42,6 +42,7 @@ pub enum UserRole {
     Admin,
     SuperAdmin,
     Owner,
+    Vendor,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

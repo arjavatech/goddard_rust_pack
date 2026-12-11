@@ -14,6 +14,7 @@ pub struct SchoolFeatures {
     pub survey_enabled: bool,
     pub drive_enabled: bool,
     pub offer_letter_enabled: bool,
+    pub vendor_management_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -26,6 +27,7 @@ pub enum SchoolFeature {
     Survey,
     Drive,
     OfferLetter,
+    VendorManagement,
 }
 
 impl SchoolFeature {
@@ -39,6 +41,7 @@ impl SchoolFeature {
             Self::Survey => features.survey_enabled,
             Self::Drive => features.drive_enabled,
             Self::OfferLetter => features.offer_letter_enabled,
+            Self::VendorManagement => features.vendor_management_enabled,
         }
     }
 
@@ -52,6 +55,7 @@ impl SchoolFeature {
             Self::Survey => "Survey",
             Self::Drive => "Drive",
             Self::OfferLetter => "Offer Letter",
+            Self::VendorManagement => "Vendor Management",
         }
     }
 }
@@ -85,6 +89,7 @@ pub struct CreateSchoolRequest {
     pub survey_enabled: Option<bool>,
     pub drive_enabled: Option<bool>,
     pub offer_letter_enabled: Option<bool>,
+    pub vendor_management_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -117,6 +122,7 @@ pub struct SchoolResponse {
     pub survey_enabled: bool,
     pub drive_enabled: bool,
     pub offer_letter_enabled: bool,
+    pub vendor_management_enabled: bool,
     pub offer_letter_fillout_form_id: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
@@ -154,6 +160,7 @@ impl From<School> for SchoolResponse {
             survey_enabled: false,
             drive_enabled: false,
             offer_letter_enabled: false,
+            vendor_management_enabled: false,
             offer_letter_fillout_form_id: school.offer_letter_fillout_form_id.clone(),
             created_at: school.created_at,
             updated_at: school.updated_at,
@@ -219,6 +226,7 @@ pub struct SchoolInfo {
     pub survey_enabled: Option<bool>,
     pub drive_enabled: Option<bool>,
     pub offer_letter_enabled: Option<bool>,
+    pub vendor_management_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]

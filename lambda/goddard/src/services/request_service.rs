@@ -99,6 +99,7 @@ impl RequestService {
             UserRole::Owner      => "owner".to_string(),
             UserRole::Admin      => "admin".to_string(),
             UserRole::Teacher    => "employee".to_string(),
+            UserRole::Vendor     => "vendor".to_string(),
             UserRole::Parent     => "parent".to_string(),
         };
         let resolved_name = self.dao.get_user_display_name(auth.user_id).await

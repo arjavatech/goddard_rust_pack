@@ -18,7 +18,7 @@ use crate::models::document_request::{
     CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
 };
 use crate::models::employee::{
-    AssignAdminFormRequest, AssignEmployeeFormRequest, AssignEmployeeFormToSchoolRequest,
+    AssignAdminFormRequest, AssignEmployeeFormRequest, AssignEmployeeFormToSchoolRequest, AssignVendorFormRequest,
     BulkCreateEmployeesRequest, BulkEmployeeFormReminderRequest, BulkEmployeeInput,
     CreateEmployeeFormTemplateRequest, DeleteEmployeeFormAssignmentParams,
     DeleteEmployeeFormTemplateParams, EmployeeFormAssignment, EmployeeFormAssignmentQueryParams,
@@ -393,6 +393,16 @@ pub async fn assign_admin_form(
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &payload.school_id)?;
     let assignment = svc.assign_admin_form(payload, auth.user_id).await?;
+    Ok((StatusCode::CREATED, Json(assignment)))
+}
+
+pub async fn assign_vendor_employee_form(
+    State(svc): State<Arc<EmployeeService>>,
+    axum::Extension(auth): axum::Extension<AuthContext>,
+    Json(payload): Json<AssignVendorFormRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_admin_or_superadmin(&auth, &payload.school_id)?;
+    let assignment = svc.assign_vendor_form(payload, auth.user_id).await?;
     Ok((StatusCode::CREATED, Json(assignment)))
 }
 

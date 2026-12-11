@@ -15,6 +15,7 @@ pub struct CreateDocumentRequest {
     pub target: String,
     pub child_ids: Option<Vec<Uuid>>,
     pub employee_ids: Option<Vec<Uuid>>,
+    pub vendor_ids: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -90,6 +91,7 @@ pub struct AssignRecipientsRequest {
     pub child_ids: Option<Vec<Uuid>>,
     pub employee_ids: Option<Vec<Uuid>>,
     pub admin_user_ids: Option<Vec<Uuid>>,
+    pub vendor_ids: Option<Vec<Uuid>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -188,6 +190,7 @@ pub struct DocumentAssignmentItem {
     pub child_id: Option<Uuid>,
     pub employee_id: Option<Uuid>,
     pub admin_user_id: Option<Uuid>,
+    pub vendor_id: Option<Uuid>,
     pub assignee_type: Option<String>,
     pub parent_id: Option<Uuid>,
     pub validity_period_value: Option<i32>,

@@ -14,7 +14,7 @@ use crate::{
         CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
     },
     models::employee::{
-        AssignAdminFormRequest, AssignEmployeeFormRequest, AssignEmployeeFormToSchoolRequest,
+        AssignAdminFormRequest, AssignEmployeeFormRequest, AssignEmployeeFormToSchoolRequest, AssignVendorFormRequest,
         AssignEmployeeFormToSchoolResponse, BulkCreateEmployeesRequest,
         BulkCreateEmployeesResponse, BulkCreatedEmployee, BulkEmployeeFormReminderRequest,
         BulkEmployeeReminderResponse, CreateEmployeeFormTemplateRequest, Employee,
@@ -1376,6 +1376,33 @@ impl EmployeeService {
             .employee_form_assignment_dao
             .create_admin_assignment(
                 req.admin_user_id,
+                req.school_id,
+                req.employee_form_template_id,
+                assigned_by,
+                is_required,
+            )
+            .await?;
+
+        Ok(assignment)
+    }
+
+    pub async fn assign_vendor_form(
+        &self,
+        req: AssignVendorFormRequest,
+        assigned_by: Uuid,
+    ) -> ApiResult<EmployeeFormAssignment> {
+        let _template = self
+            .employee_form_template_dao
+            .get_template_by_id(req.employee_form_template_id, req.school_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Employee form template not found".to_string()))?;
+
+        let is_required = req.is_required.unwrap_or(false);
+
+        let assignment = self
+            .employee_form_assignment_dao
+            .create_vendor_assignment(
+                req.vendor_id,
                 req.school_id,
                 req.employee_form_template_id,
                 assigned_by,

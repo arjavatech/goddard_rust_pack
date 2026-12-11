@@ -35,21 +35,27 @@ impl NavCountsDao {
                LEFT JOIN employees emp ON emp.id = efa.employee_id
                LEFT JOIN users eu ON eu.id = emp.user_id
                LEFT JOIN users au ON au.id = efa.user_id
+               LEFT JOIN vendors vnd ON vnd.id = efa.vendor_id
+               LEFT JOIN users vu ON vu.id = vnd.user_id
                WHERE efa.school_id = $1 AND efa.status = 'incomplete'
                  AND COALESCE(efa.is_active, true) = true
                  AND (
                    (efa.employee_id IS NOT NULL AND eu.is_active = true)
-                   OR (efa.employee_id IS NULL AND au.is_active = true)
+                   OR (efa.employee_id IS NULL AND efa.vendor_id IS NULL AND au.is_active = true)
+                   OR (efa.vendor_id IS NOT NULL AND vu.is_active = true)
                  ))                                                                  AS employee_forms_due,
               (SELECT COUNT(*) FROM employee_form_assignments efa
                LEFT JOIN employees emp ON emp.id = efa.employee_id
                LEFT JOIN users eu ON eu.id = emp.user_id
                LEFT JOIN users au ON au.id = efa.user_id
+               LEFT JOIN vendors vnd ON vnd.id = efa.vendor_id
+               LEFT JOIN users vu ON vu.id = vnd.user_id
                WHERE efa.school_id = $1 AND efa.status IN ('in_progress', 'manually_uploaded')
                  AND COALESCE(efa.is_active, true) = true
                  AND (
                    (efa.employee_id IS NOT NULL AND eu.is_active = true)
-                   OR (efa.employee_id IS NULL AND au.is_active = true)
+                   OR (efa.employee_id IS NULL AND efa.vendor_id IS NULL AND au.is_active = true)
+                   OR (efa.vendor_id IS NOT NULL AND vu.is_active = true)
                  ))                                                                  AS employee_forms_review,
               (SELECT COUNT(*) FROM document_request_assignments dra
                JOIN document_requests dr ON dr.id = dra.document_request_id
@@ -65,16 +71,32 @@ impl NavCountsDao {
                  AND dra.status = 'submitted' AND u.is_active = true)               AS student_docs_review,
               (SELECT COUNT(*) FROM document_request_assignments dra
                JOIN document_requests dr ON dr.id = dra.document_request_id
-               JOIN employees e ON e.id = dra.employee_id
-               JOIN users u ON u.id = e.user_id
+               LEFT JOIN employees e ON e.id = dra.employee_id
+               LEFT JOIN users eu ON eu.id = e.user_id
+               LEFT JOIN users aduu ON aduu.id = dra.admin_user_id
+               LEFT JOIN vendors vnd ON vnd.id = dra.vendor_id
+               LEFT JOIN users vu ON vu.id = vnd.user_id
                WHERE dra.school_id = $1 AND dr.audience = 'employee'
-                 AND dra.status IN ('pending', 'rejected') AND e.is_active = true AND u.is_active = true)  AS employee_docs_due,
+                 AND dra.status IN ('pending', 'rejected')
+                 AND (
+                   (dra.employee_id IS NOT NULL AND e.is_active = true AND eu.is_active = true)
+                   OR (dra.admin_user_id IS NOT NULL AND aduu.is_active = true)
+                   OR (dra.vendor_id IS NOT NULL AND vu.is_active = true)
+                 ))                                                                   AS employee_docs_due,
               (SELECT COUNT(*) FROM document_request_assignments dra
                JOIN document_requests dr ON dr.id = dra.document_request_id
-               JOIN employees e ON e.id = dra.employee_id
-               JOIN users u ON u.id = e.user_id
+               LEFT JOIN employees e ON e.id = dra.employee_id
+               LEFT JOIN users eu ON eu.id = e.user_id
+               LEFT JOIN users aduu ON aduu.id = dra.admin_user_id
+               LEFT JOIN vendors vnd ON vnd.id = dra.vendor_id
+               LEFT JOIN users vu ON vu.id = vnd.user_id
                WHERE dra.school_id = $1 AND dr.audience = 'employee'
-                 AND dra.status = 'submitted' AND e.is_active = true AND u.is_active = true)               AS employee_docs_review,
+                 AND dra.status = 'submitted'
+                 AND (
+                   (dra.employee_id IS NOT NULL AND e.is_active = true AND eu.is_active = true)
+                   OR (dra.admin_user_id IS NOT NULL AND aduu.is_active = true)
+                   OR (dra.vendor_id IS NOT NULL AND vu.is_active = true)
+                 ))                                                                   AS employee_docs_review,
               (SELECT COUNT(*) FROM surveys
                WHERE school_id = $1 AND status = 'published' AND is_template = false
                  AND audience IN ('all_staff', 'everyone', 'admins')

@@ -193,6 +193,63 @@ impl EmployeeFormAssignmentDao {
         Ok(Self::row_to_assignment(&row))
     }
 
+    pub async fn create_vendor_assignment(
+        &self,
+        vendor_id: Uuid,
+        school_id: Uuid,
+        template_id: Uuid,
+        assigned_by: Uuid,
+        is_required: bool,
+    ) -> Result<EmployeeFormAssignment, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+
+        // Look up vendor's user_id
+        let vendor_row = client.query_opt(
+            "SELECT v.user_id FROM vendors v WHERE v.id = $1 AND v.school_id = $2",
+            &[&vendor_id, &school_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to look up vendor: {}", e)))?
+         .ok_or_else(|| AppError::NotFound("Vendor not found".to_string()))?;
+        let user_id: Uuid = vendor_row.get("user_id");
+
+        let opt = client.query_opt(
+            "INSERT INTO employee_form_assignments
+             (id, school_id, vendor_id, user_id, employee_form_template_id,
+              assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at)
+             SELECT gen_random_uuid(), $1, $2, $3, $4, 'manual', 'incomplete', $5, $6, NOW(), true, NOW(), NOW()
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM employee_form_assignments
+                 WHERE school_id = $1 AND vendor_id = $2 AND employee_form_template_id = $4
+                   AND (is_active = true OR is_active IS NULL)
+             )
+             ON CONFLICT DO NOTHING
+             RETURNING id, school_id, employee_id, user_id, employee_form_template_id,
+                       assignment_source, status, is_required, assigned_by, assigned_at,
+                       approved_by, approved_on, notes, recent_edit_link, recent_pdf_link,
+                       is_active, created_at, updated_at",
+            &[&school_id, &vendor_id, &user_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(format!("Failed to create vendor form assignment: {}", e)))?;
+
+        if let Some(row) = opt {
+            return Ok(Self::row_to_assignment(&row));
+        }
+
+        // Already assigned — return existing
+        let row = client.query_one(
+            "SELECT id, school_id, employee_id, user_id, employee_form_template_id,
+                    assignment_source, status, is_required, assigned_by, assigned_at,
+                    approved_by, approved_on, notes, recent_edit_link, recent_pdf_link,
+                    is_active, created_at, updated_at
+             FROM employee_form_assignments
+             WHERE school_id = $1 AND vendor_id = $2 AND employee_form_template_id = $3
+               AND (is_active = true OR is_active IS NULL)
+             LIMIT 1",
+            &[&school_id, &vendor_id, &template_id],
+        ).await.map_err(|e| AppError::Database(format!("Failed to fetch existing vendor form assignment: {}", e)))?;
+
+        Ok(Self::row_to_assignment(&row))
+    }
+
     /// Fetch all active form assignments for a given user (works for both employees and admins).
     pub async fn get_assignments_by_user_id(&self, user_id: Uuid) -> Result<Vec<EmployeeFormAssignmentWithTemplate>, AppError> {
         let client = self.pool.get().await
@@ -769,19 +826,21 @@ impl EmployeeFormAssignmentDao {
             r#"
             SELECT efa.id, efa.employee_id, efa.employee_form_template_id,
                    eft.form_name, efa.status::text,
-                   u.first_name || ' ' || u.last_name AS employee_name,
-                   u.email AS employee_email,
+                   COALESCE(u.first_name || ' ' || u.last_name, vu.first_name || ' ' || vu.last_name) AS employee_name,
+                   COALESCE(u.email, vu.email) AS employee_email,
                    efa.assigned_at,
-                   u.role AS user_role
+                   COALESCE(u.role, 'Vendor'::text) AS user_role,
+                   efa.vendor_id
             FROM employee_form_assignments efa
-            -- For employee assignments join via employees table; for admin assignments (employee_id IS NULL) join via user_id directly
             LEFT JOIN employees e ON e.id = efa.employee_id
-            JOIN users u ON u.id = efa.user_id
+            LEFT JOIN users u ON u.id = efa.user_id AND efa.vendor_id IS NULL
+            LEFT JOIN vendors v ON v.id = efa.vendor_id
+            LEFT JOIN users vu ON vu.id = v.user_id
             JOIN employee_form_templates eft ON eft.id = efa.employee_form_template_id
             WHERE efa.school_id = $1
               AND ($2::uuid IS NULL OR efa.employee_form_template_id = $2)
               AND ($3::text IS NULL OR efa.status::text = $3)
-              AND ($4::text IS NULL OR (u.first_name || ' ' || u.last_name) ILIKE '%' || $4 || '%')
+              AND ($4::text IS NULL OR (COALESCE(u.first_name || ' ' || u.last_name, vu.first_name || ' ' || vu.last_name)) ILIKE '%' || $4 || '%')
               AND (efa.is_active = true OR efa.is_active IS NULL)
             ORDER BY efa.assigned_at DESC
             "#,
@@ -789,16 +848,24 @@ impl EmployeeFormAssignmentDao {
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(|row| {
             let user_role: String = row.get("user_role");
+            let vendor_id: Option<Uuid> = row.try_get("vendor_id").ok().flatten();
             EmployeeFormAssignmentDetailItem {
                 id: row.get("id"),
                 employee_id: row.try_get("employee_id").ok().flatten(),
+                vendor_id,
                 employee_form_template_id: row.get("employee_form_template_id"),
                 form_name: row.get("form_name"),
                 status: row.get("status"),
                 employee_name: row.get("employee_name"),
                 employee_email: row.get("employee_email"),
                 assigned_at: row.get("assigned_at"),
-                assignee_type: if user_role == "Admin" || user_role == "SuperAdmin" { "admin".to_string() } else { "employee".to_string() },
+                assignee_type: if vendor_id.is_some() {
+                    "vendor".to_string()
+                } else if user_role == "Admin" || user_role == "SuperAdmin" {
+                    "admin".to_string()
+                } else {
+                    "employee".to_string()
+                },
             }
         }).collect())
     }

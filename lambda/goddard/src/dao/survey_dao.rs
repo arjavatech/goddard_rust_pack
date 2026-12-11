@@ -348,7 +348,7 @@ impl SurveyDao {
                           AND c.school_id = $2
                     )))"#
             }
-            UserRole::Teacher => "s.audience IN ('employees', 'all_staff', 'everyone')",
+            UserRole::Teacher | UserRole::Vendor => "s.audience IN ('employees', 'all_staff', 'everyone')",
             UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => "s.audience IN ('all_staff', 'everyone', 'admins')",
         };
 

@@ -593,6 +593,30 @@ impl EmployeeFormAssignmentDao {
         Ok(())
     }
 
+    pub async fn bulk_delete(
+        &self,
+        request: &crate::models::employee::BulkDeleteEmployeeFormAssignmentRequest,
+    ) -> Result<u64, AppError> {
+        let mut client = self.pool.get().await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        let transaction = client.transaction().await
+            .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
+
+        transaction.execute(
+            "DELETE FROM employee_form_submissions WHERE employee_form_assignment_id = ANY($1)",
+            &[&request.assignment_ids],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let n = transaction.execute(
+            "DELETE FROM employee_form_assignments WHERE id = ANY($1) AND school_id = $2",
+            &[&request.assignment_ids, &request.school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        transaction.commit().await
+            .map_err(|e| AppError::Database(format!("Failed to commit transaction: {}", e)))?;
+        Ok(n)
+    }
+
     pub async fn hard_delete(
         &self,
         assignment_id: Uuid,

@@ -1096,6 +1096,15 @@ impl EmployeeService {
             .await
     }
 
+    pub async fn bulk_delete_employee_form_assignments(
+        &self,
+        request: crate::models::employee::BulkDeleteEmployeeFormAssignmentRequest,
+    ) -> ApiResult<crate::models::student_form_assignment_review::BulkActionResponse> {
+        self.ensure_enabled(request.school_id).await?;
+        let n = self.employee_form_assignment_dao.bulk_delete(&request).await?;
+        Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: n as i64 })
+    }
+
     pub async fn hard_delete_form_assignment(&self, assignment_id: Uuid, req: HardDeleteEmployeeFormAssignmentRequest, auth: &crate::middleware::auth::AuthContext) -> ApiResult<()> {
         use crate::models::admin_permission::{EMPLOYEE_FORMS, MANAGE_EMPLOYEES};
         self.admin_permissions.ensure_any_permission(auth, &[EMPLOYEE_FORMS, MANAGE_EMPLOYEES]).await?;

@@ -59,7 +59,8 @@ use controllers::{
         get_employee_by_id, get_employee_form_assignments, get_employee_form_review_queue,
         get_employee_form_templates, get_employee_forms, get_employees, get_my_form_assignments,
         invite_employee, invite_with_offer_letter, remove_employee_template_pdf, resend_employee_invite,
-        bulk_review_employee_form_assignments, review_employee_form_assignment,
+        bulk_review_employee_form_assignments, bulk_delete_employee_form_assignments,
+        review_employee_form_assignment,
         revoke_employee_form_assignment,
         update_employee_form_metadata, send_bulk_employee_form_reminders, update_employee,
         update_employee_form_template, employee_manual_pdf_upload_intent,
@@ -1225,6 +1226,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/employee-form-assignments/bulk-review",
             post(bulk_review_employee_form_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/employee-form-assignments/bulk",
+            delete(bulk_delete_employee_form_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(

@@ -30,6 +30,7 @@ use crate::models::employee::{
     UpdateEmployeeFormTemplateRequest, UpdateEmployeeRequest,
     ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMembersQuery,
     HardDeleteEmployeeFormAssignmentRequest,
+    BulkDeleteEmployeeFormAssignmentRequest,
 };
 use crate::models::offer_letter::OfferLetterInviteRequest;
 use crate::models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery};
@@ -476,6 +477,16 @@ pub async fn delete_employee_form_assignment(
             message: "Employee form assignment deleted successfully".to_string(),
         }),
     ))
+}
+
+pub async fn bulk_delete_employee_form_assignments(
+    State(svc): State<Arc<EmployeeService>>,
+    axum::Extension(auth): axum::Extension<AuthContext>,
+    Json(request): Json<BulkDeleteEmployeeFormAssignmentRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    check_permission_admin_or_superadmin(&auth, &request.school_id)?;
+    let result = svc.bulk_delete_employee_form_assignments(request).await?;
+    Ok((StatusCode::OK, Json(result)))
 }
 
 pub async fn revoke_employee_form_assignment(

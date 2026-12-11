@@ -1521,11 +1521,24 @@ impl StudentFormAssignmentDao {
         &self,
         request: &crate::models::student_form_assignment_review::BulkDeleteStudentFormAssignmentRequest,
     ) -> Result<u64, crate::error::AppError> {
-        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
-        let n = client.execute(
-            "DELETE FROM student_form_assignments WHERE id=ANY($1) AND school_id=$2",
+        let mut client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let transaction = client.transaction().await
+            .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
+
+        // Delete dependent form_submissions first to satisfy the FK constraint
+        transaction.execute(
+            "DELETE FROM form_submissions WHERE student_form_assignment_id = ANY($1)",
+            &[&request.assignment_ids],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let n = transaction.execute(
+            "DELETE FROM student_form_assignments WHERE id = ANY($1) AND school_id = $2",
             &[&request.assignment_ids, &request.school_id],
-        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        transaction.commit().await
+            .map_err(|e| AppError::Database(format!("Failed to commit transaction: {}", e)))?;
+
         Ok(n)
     }
 }

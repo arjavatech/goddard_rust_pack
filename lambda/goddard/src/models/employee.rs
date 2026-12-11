@@ -338,6 +338,12 @@ pub struct DeleteEmployeeFormAssignmentParams {
     pub school_id: Uuid,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct BulkDeleteEmployeeFormAssignmentRequest {
+    pub school_id: Uuid,
+    pub assignment_ids: Vec<Uuid>,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 pub struct BulkEmployeeFormReminderRequest {
     pub school_id: Uuid,

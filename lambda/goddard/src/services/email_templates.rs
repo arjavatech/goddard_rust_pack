@@ -596,7 +596,8 @@ pub fn offer_letter_invite_html(
     last_name: &str,
     school_name: &str,
     role: &str,
-    prefill_url: &str,
+    offer_letter_id: &str,
+    app_base_url: &str,
     account_setup_url: &str,
 ) -> String {
     let accent = "#1a5276";
@@ -622,7 +623,7 @@ pub fn offer_letter_invite_html(
         school = html_escape(school_name),
     );
 
-    let view_url = format!("{}&mode=standard", prefill_url);
+    let view_url = format!("{}/offer-letter/view/{}", app_base_url, offer_letter_id);
     let view_cta = cta_button("View Your Offer Letter", &view_url, accent);
     let account_cta = cta_button("Set Up Your Account", account_setup_url, accent);
     let combined_cta = format!(
@@ -640,7 +641,8 @@ pub fn offer_letter_resend_html(
     first_name: &str,
     last_name: &str,
     school_name: &str,
-    prefill_url: &str,
+    offer_letter_id: &str,
+    app_base_url: &str,
 ) -> String {
     let accent = "#1a5276";
     let headline = format!("Updated Offer Letter from {}", html_escape(school_name));
@@ -664,7 +666,7 @@ pub fn offer_letter_resend_html(
         school = html_escape(school_name),
     );
 
-    let view_url = format!("{}&mode=standard", prefill_url);
+    let view_url = format!("{}/offer-letter/view/{}", app_base_url, offer_letter_id);
     let cta = cta_button("View Updated Offer Letter", &view_url, accent);
     render_shell(accent, &headline, &preheader, &body, &cta)
 }

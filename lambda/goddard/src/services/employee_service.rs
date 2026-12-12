@@ -324,9 +324,10 @@ impl EmployeeService {
             );
             self.offer_letter_dao.set_sent(employee.id, req.school_id, &prefill_url).await?;
             self.employee_dao.set_offer_status(employee.id, req.school_id, "offer_sent").await?;
+            let app_base = env::var("FRONTEND_URL").unwrap_or_else(|_| "https://goddardschool.org".to_string());
             let _ = self.email_service.send_offer_letter_email(
                 &req.email, &req.first_name, &req.last_name,
-                &school_name, display_role, &prefill_url, &account_setup_url,
+                &school_name, display_role, &offer.id.to_string(), &app_base, &account_setup_url,
             ).await;
             let body = format!("Your offer letter from {} is ready to review and sign.", school_name);
             self.notification_service.notify_user(user_id, CreateNotification {

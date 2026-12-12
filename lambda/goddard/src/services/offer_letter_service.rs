@@ -190,7 +190,8 @@ impl OfferLetterService {
                 &offer.last_name,
                 &school_name,
                 "Employee",
-                &prefill_url,
+                &updated_offer.id.to_string(),
+                &Self::app_url(),
                 &account_setup_url,
             ).await.map_err(|e| {
                 tracing::warn!("Failed to send offer letter email to {}: {}", offer.email, e);
@@ -234,7 +235,8 @@ impl OfferLetterService {
             &offer.first_name,
             &offer.last_name,
             &school_name,
-            &prefill_url,
+            &updated_offer.id.to_string(),
+            &Self::app_url(),
         ).await;
 
         if let Some(eid) = offer.employee_id {
@@ -346,6 +348,22 @@ impl OfferLetterService {
         }
 
         Ok(updated)
+    }
+
+    // ─── Mark viewed (public — by offer letter ID, no auth) ──────────────────
+
+    pub async fn mark_viewed_by_id(&self, offer_id: Uuid) -> ApiResult<String> {
+        let offer = self.offer_letter_dao.get_by_id_no_school(offer_id).await?
+            .ok_or_else(|| AppError::NotFound("Offer letter not found".to_string()))?;
+
+        if offer.status == "offer_sent" {
+            self.offer_letter_dao.set_viewed(offer.id, offer.school_id).await?;
+            if let Some(employee_id) = offer.employee_id {
+                let _ = self.employee_dao.set_offer_status(employee_id, offer.school_id, "viewed").await;
+            }
+        }
+
+        Ok(offer.prefill_url.unwrap_or_default())
     }
 
     // ─── Mark viewed ─────────────────────────────────────────────────────────

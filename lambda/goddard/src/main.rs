@@ -71,7 +71,7 @@ use controllers::{
     },
     offer_letter_controller::{
         create_offer_letter, get_offer_letter, get_offer_letter_history, list_offer_letters,
-        mark_offer_letter_viewed, offer_letter_manual_upload_intent,
+        mark_offer_letter_viewed, mark_offer_viewed_public, offer_letter_manual_upload_intent,
         offer_letter_manual_upload_complete, offer_letter_manual_pdf_url,
         offer_letter_my_manual_pdf_url,
         offer_letter_webhook, resend_offer_letter, review_offer_letter,
@@ -1782,6 +1782,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/offer-letters/webhook",
             post(offer_letter_webhook),
+        )
+        .route(
+            "/offer-letters/:id/mark-viewed",
+            post(mark_offer_viewed_public),
         )
         .route(
             "/employees/:employee_id/offer-letter/manual-upload-intent",

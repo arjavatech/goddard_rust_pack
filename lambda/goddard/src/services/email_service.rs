@@ -547,12 +547,13 @@ impl EmailService {
         last_name: &str,
         school_name: &str,
         role: &str,
-        prefill_url: &str,
+        offer_letter_id: &str,
+        app_base_url: &str,
         account_setup_url: &str,
     ) -> Result<(), AppError> {
         let subject = format!("Your Offer Letter from {}", school_name);
         let html = email_templates::offer_letter_invite_html(
-            first_name, last_name, school_name, role, prefill_url, account_setup_url,
+            first_name, last_name, school_name, role, offer_letter_id, app_base_url, account_setup_url,
         );
         self.dispatch(email, &subject, &html).await
     }
@@ -563,11 +564,12 @@ impl EmailService {
         first_name: &str,
         last_name: &str,
         school_name: &str,
-        prefill_url: &str,
+        offer_letter_id: &str,
+        app_base_url: &str,
     ) -> Result<(), AppError> {
         let subject = format!("Updated Offer Letter from {}", school_name);
         let html = email_templates::offer_letter_resend_html(
-            first_name, last_name, school_name, prefill_url,
+            first_name, last_name, school_name, offer_letter_id, app_base_url,
         );
         self.dispatch(email, &subject, &html).await
     }

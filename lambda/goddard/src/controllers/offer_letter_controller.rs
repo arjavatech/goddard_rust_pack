@@ -111,6 +111,16 @@ pub async fn list_offer_letters(
     Ok((StatusCode::OK, Json(letters)))
 }
 
+// ─── Public: mark offer letter as viewed by ID (no auth — called from email link) ──
+
+pub async fn mark_offer_viewed_public(
+    State(svc): State<Arc<OfferLetterService>>,
+    Path(offer_id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let prefill_url = svc.mark_viewed_by_id(offer_id).await?;
+    Ok((StatusCode::OK, Json(serde_json::json!({ "prefill_url": prefill_url }))))
+}
+
 // ─── Employee: mark offer letter as viewed ───────────────────────────────────
 
 pub async fn mark_offer_letter_viewed(

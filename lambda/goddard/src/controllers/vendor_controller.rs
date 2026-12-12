@@ -31,12 +31,9 @@ use crate::models::vendor::{
     VendorFormAssignmentQueryParams, VendorFormReviewQueueItem, VendorFormTemplate,
     VendorInviteRequest, VendorManualPdfCompleteUploadRequest,
     VendorManualPdfUploadIntentRequest, VendorManualPdfUploadIntentResponse,
-    UpdateVendorOfferLetterRequest, VendorOfferLetterInviteRequest,
-    VendorOfferLetterManualUploadCompleteRequest, VendorOfferLetterManualUploadIntentRequest,
     VendorQueryParams, VendorSchoolMembersQuery,
 };
 use crate::models::form_review_queue::FormReviewQueueQuery;
-use crate::models::offer_letter::AdminReviewRequest;
 use crate::services::vendor_service::VendorService;
 
 #[derive(Deserialize)]
@@ -67,14 +64,6 @@ pub async fn invite_vendor(
     Json(payload): Json<VendorInviteRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     let resp = svc.invite_vendor(payload).await?;
-    Ok((StatusCode::CREATED, Json(resp)))
-}
-
-pub async fn invite_vendor_with_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Json(payload): Json<VendorOfferLetterInviteRequest>,
-) -> Result<impl IntoResponse, AppError> {
-    let resp = svc.invite_with_offer_letter(payload).await?;
     Ok((StatusCode::CREATED, Json(resp)))
 }
 
@@ -486,117 +475,6 @@ pub async fn update_vendor_form_metadata(
     check_permission_admin_or_superadmin(&auth, &body.school_id)?;
     let result = svc.update_form_metadata(id, body.school_id, body).await?;
     Ok((StatusCode::OK, Json(result)))
-}
-
-// ─── Vendor Offer Letter portal routes ───────────────────────────────────────
-
-pub async fn get_vendor_offer_letter_history(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    let history = svc.get_vendor_offer_letter_history(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(history)))
-}
-
-pub async fn get_vendor_offer_letter_my_manual_pdf_url(
-    State(svc): State<Arc<VendorService>>,
-    Extension(auth): Extension<AuthContext>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    let url = svc.get_vendor_offer_letter_manual_pdf_url_for_self(auth.user_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(serde_json::json!({ "url": url }))))
-}
-
-pub async fn get_vendor_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    let offer = svc.get_vendor_offer_letter(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn update_vendor_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-    Json(body): Json<UpdateVendorOfferLetterRequest>,
-) -> Result<impl IntoResponse, AppError> {
-    let offer = svc.update_vendor_offer_letter(vendor_id, params.school_id, body).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn send_vendor_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    let offer = svc.send_vendor_offer_letter(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn resend_vendor_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    let offer = svc.resend_vendor_offer_letter(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn review_vendor_offer_letter(
-    State(svc): State<Arc<VendorService>>,
-    Extension(auth): Extension<AuthContext>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-    Json(payload): Json<AdminReviewRequest>,
-) -> Result<impl IntoResponse, AppError> {
-    let offer = svc.review_vendor_offer_letter(vendor_id, params.school_id, payload, auth.user_id).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn mark_vendor_offer_letter_viewed(
-    State(svc): State<Arc<VendorService>>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    svc.mark_vendor_offer_letter_viewed(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(serde_json::json!({ "message": "marked as viewed" }))))
-}
-
-pub async fn vendor_offer_letter_manual_upload_intent(
-    State(svc): State<Arc<VendorService>>,
-    Extension(auth): Extension<AuthContext>,
-    Path(vendor_id): Path<Uuid>,
-    Json(body): Json<VendorOfferLetterManualUploadIntentRequest>,
-) -> Result<impl IntoResponse, AppError> {
-    check_permission_school_access(&auth, &body.school_id)?;
-    let _ = vendor_id;
-    let resp = svc.create_vendor_offer_letter_upload_intent(vendor_id, body).await?;
-    Ok((StatusCode::OK, Json(resp)))
-}
-
-pub async fn vendor_offer_letter_manual_upload_complete(
-    State(svc): State<Arc<VendorService>>,
-    Extension(auth): Extension<AuthContext>,
-    Path(vendor_id): Path<Uuid>,
-    Json(body): Json<VendorOfferLetterManualUploadCompleteRequest>,
-) -> Result<impl IntoResponse, AppError> {
-    check_permission_school_access(&auth, &body.school_id)?;
-    let offer = svc.complete_vendor_offer_letter_upload(vendor_id, body).await?;
-    Ok((StatusCode::OK, Json(offer)))
-}
-
-pub async fn vendor_offer_letter_manual_pdf_url(
-    State(svc): State<Arc<VendorService>>,
-    Extension(auth): Extension<AuthContext>,
-    Path(vendor_id): Path<Uuid>,
-    Query(params): Query<VendorSchoolQuery>,
-) -> Result<impl IntoResponse, AppError> {
-    check_permission_school_access(&auth, &params.school_id)?;
-    let url = svc.get_vendor_offer_letter_manual_pdf_url(vendor_id, params.school_id).await?;
-    Ok((StatusCode::OK, Json(serde_json::json!({ "url": url }))))
 }
 
 // ─── Vendor Form Submission webhook ─────────────────────────────────────────

@@ -157,18 +157,13 @@ use controllers::{
         get_vendor_by_id, get_vendor_form_assignments, get_vendor_form_review_queue,
         get_vendor_form_templates, get_vendor_forms, get_vendor_manual_pdf_url,
         get_vendors, hard_delete_vendor_form_assignment, invite_vendor,
-        invite_vendor_with_offer_letter, list_vendor_form_assignments_by_template,
+        list_vendor_form_assignments_by_template,
         remove_vendor_template_pdf, resend_vendor_invite, review_vendor_form_assignment,
         revoke_vendor_form_assignment, send_bulk_vendor_form_reminders, update_vendor,
         update_vendor_form_metadata, update_vendor_form_template,
         upload_vendor_manual_pdf, vendor_form_submission_webhook,
         vendor_manual_pdf_complete_upload, vendor_manual_pdf_upload_intent,
         vendor_template_pdf_upload_intent, vendor_template_pdf_url,
-        get_vendor_offer_letter_history, get_vendor_offer_letter_my_manual_pdf_url,
-        get_vendor_offer_letter, update_vendor_offer_letter, send_vendor_offer_letter,
-        resend_vendor_offer_letter, review_vendor_offer_letter, mark_vendor_offer_letter_viewed,
-        vendor_offer_letter_manual_upload_intent, vendor_offer_letter_manual_upload_complete,
-        vendor_offer_letter_manual_pdf_url,
     },
         taptime_mapping_controller::{
             attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, reconcile_users, update_employee_pin,
@@ -419,7 +414,6 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         email_service.clone(),
         notification_service.clone(),
         upload_service.clone(),
-        VendorDao::new(pool.clone()),
     ));
 
     let vendor_service = Arc::new(VendorService::new(
@@ -432,7 +426,6 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         supabase_client.clone(),
         email_service.clone(),
         upload_service.clone(),
-        OfferLetterDao::new(pool.clone()),
         notification_service.clone(),
         admin_permission_dao.clone(),
     ));
@@ -1333,7 +1326,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         )
         .route(
             "/vendors/invite-with-offer-letter",
-            post(invite_vendor_with_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            post(invite_vendor).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
             "/vendors/:vendor_id/resend-invite",
@@ -1508,62 +1501,6 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/vendor-form-assignments/:id/revoke",
             delete(hard_delete_vendor_form_assignment)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        // Vendor offer letter portal routes
-        .route(
-            "/vendors/:vendor_id/offer-letter/history",
-            get(get_vendor_offer_letter_history)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
-        )
-        .route(
-            "/vendors/me/offer-letter/manual-pdf-url",
-            get(get_vendor_offer_letter_my_manual_pdf_url)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter",
-            get(get_vendor_offer_letter)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter",
-            patch(update_vendor_offer_letter)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/send",
-            post(send_vendor_offer_letter)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/resend",
-            post(resend_vendor_offer_letter)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/review",
-            post(review_vendor_offer_letter)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/view",
-            post(mark_vendor_offer_letter_viewed)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/manual-upload-intent",
-            post(vendor_offer_letter_manual_upload_intent)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/manual-upload-complete",
-            post(vendor_offer_letter_manual_upload_complete)
-                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
-        )
-        .route(
-            "/vendors/:vendor_id/offer-letter/manual-pdf-url",
-            get(vendor_offer_letter_manual_pdf_url)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(vendor_service)

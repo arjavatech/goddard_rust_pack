@@ -7,13 +7,12 @@ use crate::{
     dao::school_dao::SchoolDao,
     dao::{
         AdminPermissionDao, AuthDao, EmployeeFormAssignmentDao, EmployeeFormSubmissionDao,
-        EmployeeFormTemplateDao, OfferLetterDao, VendorDao,
+        EmployeeFormTemplateDao, VendorDao,
     },
     error::{ApiResult, AppError},
     models::document_request::{
         CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
     },
-    models::offer_letter::{AdminReviewRequest, OfferLetter},
     models::vendor::{
         AssignVendorFormRequest, AssignVendorFormToSchoolRequest,
         AssignVendorFormToSchoolResponse, BulkCreateVendorsRequest,
@@ -26,10 +25,7 @@ use crate::{
         RevokeVendorFormAssignmentRequest, UpdateVendorFormMetadataRequest,
         UpdateVendorFormTemplateRequest, UpdateVendorRequest,
         ListVendorFormsByTemplateQuery, VendorFormAssignmentDetailItem, VendorSchoolMember,
-        HardDeleteVendorFormAssignmentRequest, VendorOfferLetterInviteRequest,
-        VendorOfferLetterInviteResponse, UpdateVendorOfferLetterRequest,
-        VendorOfferLetterManualUploadIntentRequest, VendorOfferLetterManualUploadIntentResponse,
-        VendorOfferLetterManualUploadCompleteRequest,
+        HardDeleteVendorFormAssignmentRequest,
     },
     models::vendor::VendorFormReviewQueueItem,
     models::form_review_queue::FormReviewQueueQuery,
@@ -48,7 +44,6 @@ pub struct VendorService {
     supabase_client: SupabaseClient,
     email_service: Arc<EmailService>,
     upload_service: Arc<UploadService>,
-    offer_letter_dao: OfferLetterDao,
     notification_service: Arc<NotificationService>,
     admin_permissions: AdminPermissionDao,
 }
@@ -68,7 +63,6 @@ impl VendorService {
         supabase_client: SupabaseClient,
         email_service: Arc<EmailService>,
         upload_service: Arc<UploadService>,
-        offer_letter_dao: OfferLetterDao,
         notification_service: Arc<NotificationService>,
         admin_permissions: AdminPermissionDao,
     ) -> Self {
@@ -82,7 +76,6 @@ impl VendorService {
             supabase_client,
             email_service,
             upload_service,
-            offer_letter_dao,
             notification_service,
             admin_permissions,
         }
@@ -203,293 +196,12 @@ impl VendorService {
             user_id,
             invite_id,
             email_sent,
-            offer_letter_required: None,
-            offer_letter_sent: None,
             message: if email_sent {
                 "Vendor invited successfully. Invitation email sent.".to_string()
             } else {
                 "Vendor record created. Invitation email could not be sent — please resend manually.".to_string()
             },
         })
-    }
-
-    pub async fn invite_with_offer_letter(
-        &self,
-        req: VendorOfferLetterInviteRequest,
-    ) -> ApiResult<VendorOfferLetterInviteResponse> {
-        if req.email.trim().is_empty() || !req.email.contains('@') {
-            return Err(AppError::Validation("Invalid email address".to_string()));
-        }
-
-        let school_name = self.school_dao.get_school_name(&req.school_id).await
-            .map_err(|_| AppError::NotFound("School not found".to_string()))?;
-
-        let metadata = UserMetadata::new(
-            Some(req.school_id),
-            Some(req.first_name.clone()),
-            Some(req.last_name.clone()),
-            Some("Vendor".to_string()),
-            req.phone.clone(),
-            Some(true),
-        )
-        .with_school_name(school_name.clone());
-
-        let user_id = match self.supabase_client
-            .create_user_only_in_supabase(&req.email, metadata)
-            .await
-        {
-            Ok(id_str) => Uuid::parse_str(&id_str)
-                .map_err(|_| AppError::Internal("Invalid user ID from Supabase".to_string()))?,
-            Err(AppError::Conflict(_)) => {
-                if self.vendor_dao
-                    .get_vendor_by_email_and_school(&req.email, req.school_id)
-                    .await?
-                    .is_some()
-                {
-                    return Err(AppError::Conflict(format!(
-                        "Vendor with email {} already exists in this school", req.email
-                    )));
-                }
-                self.auth_dao.get_user_id_by_email(&req.email).await?
-            }
-            Err(e) => return Err(e),
-        };
-
-        let vendor = self.vendor_dao
-            .create_vendor_pending_offer(
-                user_id,
-                req.school_id,
-                req.phone.as_deref(),
-                None,
-                req.vendor_type.as_deref(),
-                req.joined_on,
-            )
-            .await?;
-
-        self.auto_assign_default_vendor_forms(req.school_id, vendor.id, user_id).await;
-
-        let invite_token = self.auth_dao
-            .create_invite_token(&req.email, "Vendor", req.school_id)
-            .await
-            .unwrap_or(Uuid::nil());
-
-        let school = self.school_dao.get_school_by_id(&req.school_id).await?
-            .ok_or_else(|| AppError::NotFound("School not found".to_string()))?;
-        let fillout_form_id = school.offer_letter_fillout_form_id;
-
-        let offer = self.offer_letter_dao.create_for_vendor(
-            req.school_id,
-            vendor.id,
-            &req.first_name,
-            &req.last_name,
-            &req.email,
-            req.phone.as_deref(),
-            fillout_form_id.as_deref(),
-            req.custom_fields.as_ref(),
-        ).await?;
-        self.vendor_dao.set_offer_status(vendor.id, req.school_id, "draft").await?;
-
-        let offer_sent = if fillout_form_id.is_some() && invite_token != Uuid::nil() {
-            let prefill_url = build_vendor_prefill_url(&offer, invite_token);
-            let account_setup_url = format!(
-                "{}/enrollments/activate/{}",
-                Self::api_base_url(),
-                invite_token
-            );
-            self.offer_letter_dao.set_sent_for_vendor(vendor.id, req.school_id, &prefill_url).await?;
-            self.vendor_dao.set_offer_status(vendor.id, req.school_id, "offer_sent").await?;
-            let _ = self.email_service.send_offer_letter_email(
-                &req.email, &req.first_name, &req.last_name,
-                &school_name, "Vendor", &prefill_url, &account_setup_url,
-            ).await;
-            let body = format!("Your offer letter from {} is ready to review and sign.", school_name);
-            self.notification_service.notify_user(user_id, CreateNotification {
-                school_id: req.school_id,
-                notification_type: notification_type::OFFER_LETTER_SENT.to_string(),
-                title: "Your Offer Letter is Ready".to_string(),
-                body,
-                related_entity_id: Some(offer.id),
-                related_entity_type: Some("vendor_offer_letter".to_string()),
-                action_url: Some("/vendor/offer-letter".to_string()),
-            }).await;
-            true
-        } else {
-            false
-        };
-
-        Ok(VendorOfferLetterInviteResponse {
-            vendor_id: vendor.id,
-            user_id,
-            offer_letter_id: offer.id,
-            offer_sent,
-            message: if offer_sent {
-                "Offer letter sent successfully.".to_string()
-            } else {
-                "Vendor created. Configure a Fillout Form URL to send the offer letter.".to_string()
-            },
-        })
-    }
-
-    pub async fn get_vendor_offer_letter_history(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<Vec<OfferLetter>> {
-        self.offer_letter_dao.list_history_by_vendor(vendor_id, school_id).await
-    }
-
-    pub async fn get_vendor_offer_letter_manual_pdf_url_for_self(
-        &self,
-        user_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<String> {
-        let offer = self.offer_letter_dao.get_by_vendor_user_id(user_id, school_id).await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found".to_string()))?;
-        let key = offer.manually_uploaded_pdf_url
-            .ok_or_else(|| AppError::NotFound("No manually uploaded PDF for this offer letter".to_string()))?;
-        self.upload_service.create_document_access_url(&key, false, None).await
-    }
-
-    pub async fn get_vendor_offer_letter(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<OfferLetter> {
-        self.offer_letter_dao
-            .get_by_vendor_id(vendor_id, school_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))
-    }
-
-    pub async fn update_vendor_offer_letter(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-        req: UpdateVendorOfferLetterRequest,
-    ) -> ApiResult<OfferLetter> {
-        self.offer_letter_dao.update_for_vendor(
-            vendor_id,
-            school_id,
-            req.first_name.as_deref(),
-            req.last_name.as_deref(),
-            req.phone.as_deref(),
-            None,
-            req.custom_fields.as_ref(),
-        ).await
-    }
-
-    pub async fn send_vendor_offer_letter(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<OfferLetter> {
-        let offer = self.offer_letter_dao
-            .get_by_vendor_id(vendor_id, school_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
-        let prefill_url = build_vendor_prefill_url(&offer, Uuid::nil());
-        let updated = self.offer_letter_dao.set_sent_for_vendor(vendor_id, school_id, &prefill_url).await?;
-        let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "offer_sent").await;
-        Ok(updated)
-    }
-
-    pub async fn resend_vendor_offer_letter(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<OfferLetter> {
-        let offer = self.offer_letter_dao
-            .get_by_vendor_id(vendor_id, school_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
-        let prefill_url = build_vendor_prefill_url(&offer, Uuid::nil());
-        let updated = self.offer_letter_dao.set_reopened_for_vendor(vendor_id, school_id, &prefill_url).await?;
-        let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "offer_sent").await;
-        Ok(updated)
-    }
-
-    pub async fn review_vendor_offer_letter(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-        payload: AdminReviewRequest,
-        reviewer_id: Uuid,
-    ) -> ApiResult<OfferLetter> {
-        let offer = self.offer_letter_dao.set_admin_review_for_vendor(
-            vendor_id,
-            school_id,
-            reviewer_id,
-            payload.approved,
-            payload.rejection_reason.as_deref(),
-        ).await?;
-        if !payload.approved {
-            let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "offer_rejected").await;
-        }
-        Ok(offer)
-    }
-
-    pub async fn mark_vendor_offer_letter_viewed(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<()> {
-        let offer = self.offer_letter_dao
-            .get_by_vendor_id(vendor_id, school_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
-        self.offer_letter_dao.set_viewed(offer.id, school_id).await?;
-        let _ = self.vendor_dao.set_offer_status(vendor_id, school_id, "viewed").await;
-        Ok(())
-    }
-
-    pub async fn create_vendor_offer_letter_upload_intent(
-        &self,
-        vendor_id: Uuid,
-        req: VendorOfferLetterManualUploadIntentRequest,
-    ) -> ApiResult<VendorOfferLetterManualUploadIntentResponse> {
-        if req.content_type != "application/pdf" {
-            return Err(AppError::Validation("Only PDF files are allowed".to_string()));
-        }
-        if req.file_size_bytes > 10 * 1024 * 1024 {
-            return Err(AppError::Validation("File size exceeds 10 MB limit".to_string()));
-        }
-        let storage_key = format!(
-            "private/schools/{}/vendor-offer-letters/{}/{}.pdf",
-            req.school_id, vendor_id, Uuid::new_v4()
-        );
-        let upload_url = self.upload_service
-            .create_document_upload_url(&storage_key, &req.content_type, req.file_size_bytes)
-            .await?;
-        Ok(VendorOfferLetterManualUploadIntentResponse {
-            storage_key,
-            upload_url,
-            expires_in_seconds: 300,
-        })
-    }
-
-    pub async fn complete_vendor_offer_letter_upload(
-        &self,
-        vendor_id: Uuid,
-        req: VendorOfferLetterManualUploadCompleteRequest,
-    ) -> ApiResult<OfferLetter> {
-        self.upload_service
-            .verify_document_object(&req.storage_key, "application/pdf", req.file_size_bytes)
-            .await?;
-        self.offer_letter_dao.set_manually_uploaded_for_vendor(vendor_id, req.school_id, &req.storage_key).await
-    }
-
-    pub async fn get_vendor_offer_letter_manual_pdf_url(
-        &self,
-        vendor_id: Uuid,
-        school_id: Uuid,
-    ) -> ApiResult<String> {
-        let offer = self.offer_letter_dao
-            .get_by_vendor_id(vendor_id, school_id)
-            .await?
-            .ok_or_else(|| AppError::NotFound("No offer letter found for this vendor".to_string()))?;
-        let key = offer.manually_uploaded_pdf_url
-            .ok_or_else(|| AppError::NotFound("No manually uploaded PDF for this offer letter".to_string()))?;
-        self.upload_service.create_document_access_url(&key, false, None).await
     }
 
     pub async fn resend_vendor_invite(
@@ -1410,46 +1122,4 @@ impl VendorService {
     }
 }
 
-fn build_vendor_prefill_url(offer: &OfferLetter, _invite_token: Uuid) -> String {
-    let form_id = match &offer.fillout_form_id {
-        Some(id) => id.clone(),
-        None => return String::new(),
-    };
 
-    let mut params = vec![
-        ("offer_letter_id".to_string(), offer.id.to_string()),
-        ("firstName".to_string(), offer.first_name.clone()),
-        ("lastName".to_string(), offer.last_name.clone()),
-        ("email".to_string(), offer.email.clone()),
-    ];
-
-    if let Some(ref phone) = offer.phone {
-        params.push(("phone".to_string(), phone.clone()));
-    }
-
-    if let Some(serde_json::Value::Object(fields)) = &offer.custom_fields {
-        for (k, v) in fields {
-            let s = v.as_str().map(|s| s.to_string()).unwrap_or_else(|| v.to_string());
-            params.push((k.clone(), s));
-        }
-    }
-
-    let query = params
-        .iter()
-        .map(|(k, v)| format!("{}={}", k, urlencoding(v)))
-        .collect::<Vec<_>>()
-        .join("&");
-
-    let sep = if form_id.contains('?') { '&' } else { '?' };
-    format!("{}{}{}", form_id, sep, query)
-}
-
-fn urlencoding(s: &str) -> String {
-    s.chars().flat_map(|c| {
-        if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == '~' {
-            vec![c]
-        } else {
-            format!("%{:02X}", c as u32).chars().collect()
-        }
-    }).collect()
-}

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    dao::{AuthDao, EmployeeDao, OfferLetterDao, SchoolDao, VendorDao},
+    dao::{AuthDao, EmployeeDao, OfferLetterDao, SchoolDao},
     error::{ApiResult, AppError},
     models::employee::UpdateEmployeeRequest,
     models::notification::{notification_type, CreateNotification},
@@ -24,7 +24,6 @@ pub struct OfferLetterService {
     email_service: Arc<EmailService>,
     notification_service: Arc<NotificationService>,
     upload_service: Arc<UploadService>,
-    vendor_dao: VendorDao,
 }
 
 impl OfferLetterService {
@@ -36,7 +35,6 @@ impl OfferLetterService {
         email_service: Arc<EmailService>,
         notification_service: Arc<NotificationService>,
         upload_service: Arc<UploadService>,
-        vendor_dao: VendorDao,
     ) -> Self {
         Self {
             offer_letter_dao,
@@ -46,7 +44,6 @@ impl OfferLetterService {
             email_service,
             notification_service,
             upload_service,
-            vendor_dao,
         }
     }
 
@@ -283,9 +280,9 @@ impl OfferLetterService {
             return Ok(offer);
         }
 
-        // COMPLETED = entity submitted the form
+        // COMPLETED = employee submitted the form
         let accepted = payload.accepted.unwrap_or(true);
-        let is_vendor = offer.entity_type == "vendor";
+        let new_status = if accepted { "employee_signed" } else { "offer_rejected" };
 
         let updated = self.offer_letter_dao.set_fillout_submission(
             payload.offer_letter_id,
@@ -297,20 +294,9 @@ impl OfferLetterService {
             accepted,
             payload.rejection_reason.as_deref(),
             payload.submitted_at,
-            &offer.entity_type,
         ).await?;
 
-        let new_status = if accepted {
-            if is_vendor { "vendor_signed" } else { "employee_signed" }
-        } else {
-            "offer_rejected"
-        };
-
-        if is_vendor {
-            if let Some(vendor_id) = offer.vendor_id {
-                let _ = self.vendor_dao.set_offer_status(vendor_id, offer.school_id, new_status).await;
-            }
-        } else if let Some(employee_id) = offer.employee_id {
+        if let Some(employee_id) = offer.employee_id {
             self.employee_dao.set_offer_status(employee_id, offer.school_id, new_status).await?;
         }
 

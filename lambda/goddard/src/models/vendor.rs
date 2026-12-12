@@ -44,7 +44,6 @@ pub struct VendorWithUser {
     pub is_verified: Option<bool>,
     pub offer_status: Option<String>,
     pub created_at: Option<DateTime<Utc>>,
-    pub offer_letter_custom_fields: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -193,10 +192,6 @@ pub struct VendorInviteResponse {
     pub invite_id: Uuid,
     pub email_sent: bool,
     pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offer_letter_required: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offer_letter_sent: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -454,81 +449,6 @@ pub struct HardDeleteVendorFormAssignmentRequest {
 pub struct FormReviewQueueVendorQuery {
     pub school_id: Uuid,
     pub vendor_id: Option<Uuid>,
-}
-
-// ─── Offer letter request/response types ─────────────────────────────────────
-
-#[derive(Debug, Deserialize)]
-pub struct CreateVendorOfferLetterRequest {
-    pub school_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
-    pub email: String,
-    pub phone: Option<String>,
-    pub custom_fields: Option<Value>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct UpdateVendorOfferLetterRequest {
-    pub first_name: Option<String>,
-    pub last_name: Option<String>,
-    pub phone: Option<String>,
-    pub custom_fields: Option<Value>,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct VendorOfferLetterInviteRequest {
-    pub school_id: Uuid,
-    pub first_name: String,
-    pub last_name: String,
-    pub email: String,
-    pub phone: Option<String>,
-    pub vendor_type: Option<String>,
-    pub joined_on: Option<NaiveDate>,
-    pub custom_fields: Option<Value>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct VendorOfferLetterInviteResponse {
-    pub vendor_id: Uuid,
-    pub user_id: Uuid,
-    pub offer_letter_id: Uuid,
-    pub offer_sent: bool,
-    pub message: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct VendorOfferLetterManualUploadIntentRequest {
-    pub school_id: Uuid,
-    pub content_type: String,
-    pub file_size_bytes: i64,
-}
-
-#[derive(Debug, Serialize)]
-pub struct VendorOfferLetterManualUploadIntentResponse {
-    pub storage_key: String,
-    pub upload_url: String,
-    pub expires_in_seconds: u32,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct VendorOfferLetterManualUploadCompleteRequest {
-    pub school_id: Uuid,
-    pub storage_key: String,
-    pub file_size_bytes: i64,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct VendorOfferLetterWebhookPayload {
-    pub offer_letter_id: Uuid,
-    pub fillout_submission_id: String,
-    pub accepted: Option<bool>,
-    pub form_status: Option<String>,
-    pub form_data: Option<Value>,
-    pub edit_link: Option<String>,
-    pub pdf_link: Option<String>,
-    pub rejection_reason: Option<String>,
-    pub submitted_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 // ─── From conversions (employee → vendor types) ───────────────────────────────

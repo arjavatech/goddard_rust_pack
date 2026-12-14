@@ -99,6 +99,7 @@ pub struct SlotDetail {
     pub my_booking_id: Option<Uuid>,
     pub child_booking_id: Option<Uuid>,
     pub booked_child_name: Option<String>,
+    pub booked_by_name: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]

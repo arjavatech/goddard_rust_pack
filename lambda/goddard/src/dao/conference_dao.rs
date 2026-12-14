@@ -416,7 +416,14 @@ impl ConferenceDao {
                        FROM conference_bookings cb4
                        JOIN children ch4 ON ch4.id = cb4.child_id
                        WHERE cb4.slot_id = cs.id AND cb4.status = 'booked'
-                       LIMIT 1) AS booked_child_name
+                       LIMIT 1) AS booked_child_name,
+                      (SELECT u5.first_name || ' ' || u5.last_name
+                       FROM conference_bookings cb5
+                       JOIN users u5 ON u5.id = cb5.parent_id
+                       WHERE cb5.slot_id = cs.id
+                         AND (cb5.parent_id = $3 OR cb5.child_id = $4)
+                         AND cb5.status = 'booked'
+                       LIMIT 1) AS booked_by_name
                FROM conference_slots cs
                LEFT JOIN conference_bookings cb ON cb.slot_id = cs.id AND cb.status = 'booked'
                WHERE cs.conference_id = $1 AND cs.classroom_id = $2
@@ -438,6 +445,7 @@ impl ConferenceDao {
                 my_booking_id: r.get("my_booking_id"),
                 child_booking_id: r.get("child_booking_id"),
                 booked_child_name: r.get("booked_child_name"),
+                booked_by_name: r.get("booked_by_name"),
             }
         }).collect())
     }

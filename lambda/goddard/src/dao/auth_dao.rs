@@ -209,7 +209,7 @@ impl AuthDao {
             LEFT JOIN auth.users au ON au.email = u.email
             LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
             LEFT JOIN offer_letters ol ON ol.employee_id = e.id AND ol.school_id = u.school_id AND ol.is_current = TRUE
-            WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
+            WHERE u.school_id = $1 AND u.role = 'Admin' AND (u.is_active = true OR u.is_active IS NULL)
             ORDER BY u.first_name, u.last_name
         "#;
 
@@ -274,7 +274,7 @@ impl AuthDao {
                 END,
                 permissions = CASE WHEN $5::jsonb IS NOT NULL THEN $5::jsonb ELSE permissions END,
                 updated_at = NOW()
-            WHERE id = $1 AND role IN ('Admin', 'Owner', 'SuperAdmin') AND (is_active = true OR is_active IS NULL)
+            WHERE id = $1 AND role = 'Admin' AND (is_active = true OR is_active IS NULL)
             RETURNING id, school_id, first_name, last_name, email, role,
                       COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number,
                       taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions
@@ -337,7 +337,7 @@ impl AuthDao {
         let query = r#"
             UPDATE users
             SET is_active = false, updated_at = NOW()
-            WHERE id = $1 AND role IN ('Admin', 'Owner', 'SuperAdmin') AND (is_active = true OR is_active IS NULL)
+            WHERE id = $1 AND role = 'Admin' AND (is_active = true OR is_active IS NULL)
         "#;
 
         let result = client.execute(query, &[&user_id]).await

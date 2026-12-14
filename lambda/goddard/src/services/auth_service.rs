@@ -1286,6 +1286,7 @@ impl AuthService {
 
         Ok(serde_json::json!({
             "token": token,
+            "taptime_employee_id": user.taptime_employee_id,
             "user": {
                 "id": user.id,
                 "role": user.role,

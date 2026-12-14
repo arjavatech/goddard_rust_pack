@@ -89,6 +89,7 @@ use controllers::{
     conference_controller::{
         book_slot, cancel_booking, create_conference, delete_conference, get_conference,
         get_conference_report, get_conference_slots, get_conference_stats,
+        get_classroom_student_bookings,
         list_conferences, list_my_bookings, list_my_conferences,
         send_conference_reminders, update_booking, update_conference,
     },
@@ -1621,7 +1622,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         // Conference APIs
         .route(
             "/conferences",
-            get(list_conferences).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            get(list_conferences).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
             "/conferences",
@@ -1654,6 +1655,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/conferences/:id/slots",
             get(get_conference_slots).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/conferences/:id/student-bookings",
+            get(get_classroom_student_bookings).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
             "/my-conferences",

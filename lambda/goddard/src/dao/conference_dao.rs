@@ -411,7 +411,12 @@ impl ConferenceDao {
                        LIMIT 1) AS my_booking_id,
                       (SELECT cb3.id FROM conference_bookings cb3
                        WHERE cb3.slot_id = cs.id AND cb3.child_id = $4 AND cb3.status = 'booked'
-                       LIMIT 1) AS child_booking_id
+                       LIMIT 1) AS child_booking_id,
+                      (SELECT ch4.first_name || ' ' || ch4.last_name
+                       FROM conference_bookings cb4
+                       JOIN children ch4 ON ch4.id = cb4.child_id
+                       WHERE cb4.slot_id = cs.id AND cb4.status = 'booked'
+                       LIMIT 1) AS booked_child_name
                FROM conference_slots cs
                LEFT JOIN conference_bookings cb ON cb.slot_id = cs.id AND cb.status = 'booked'
                WHERE cs.conference_id = $1 AND cs.classroom_id = $2
@@ -432,6 +437,7 @@ impl ConferenceDao {
                 is_available: booked_count < capacity as i64,
                 my_booking_id: r.get("my_booking_id"),
                 child_booking_id: r.get("child_booking_id"),
+                booked_child_name: r.get("booked_child_name"),
             }
         }).collect())
     }
@@ -444,6 +450,34 @@ impl ConferenceDao {
         child_id: Option<Uuid>,
     ) -> ApiResult<Vec<SlotDetail>> {
         self.get_slots_for_classroom_internal(conference_id, classroom_id, parent_id, child_id).await
+    }
+
+    pub async fn get_classroom_student_bookings(
+        &self,
+        conference_id: Uuid,
+        classroom_id: Uuid,
+    ) -> ApiResult<Vec<StudentBookingStatus>> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        let rows = client.query(
+            r#"SELECT ch.first_name || ' ' || ch.last_name AS child_name,
+                      (cb.id IS NOT NULL) AS is_booked
+               FROM enrollments e
+               JOIN children ch ON ch.id = e.child_id
+               LEFT JOIN conference_bookings cb
+                      ON cb.child_id = ch.id
+                     AND cb.conference_id = $1
+                     AND cb.classroom_id = $2
+                     AND cb.status = 'booked'
+               WHERE e.classroom_id = $2
+                 AND ch.status = 'active'
+               ORDER BY ch.first_name, ch.last_name"#,
+            &[&conference_id, &classroom_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(rows.iter().map(|r| StudentBookingStatus {
+            child_name: r.get("child_name"),
+            is_booked: r.get("is_booked"),
+        }).collect())
     }
 
     // ── Booking ───────────────────────────────────────────────────────────────

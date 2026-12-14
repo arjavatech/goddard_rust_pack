@@ -98,6 +98,13 @@ pub struct SlotDetail {
     pub is_available: bool,
     pub my_booking_id: Option<Uuid>,
     pub child_booking_id: Option<Uuid>,
+    pub booked_child_name: Option<String>,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct StudentBookingStatus {
+    pub child_name: String,
+    pub is_booked: bool,
 }
 
 #[derive(Debug, Serialize, Clone)]

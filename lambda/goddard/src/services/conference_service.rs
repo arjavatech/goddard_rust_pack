@@ -275,13 +275,6 @@ impl ConferenceService {
         // Get classroom_id from slot
         let classroom_id = self.dao.get_slot_classroom(req.slot_id).await?;
 
-        // Check no existing active booking for this child+classroom+conference
-        if let Some(_existing) = self.dao.find_existing_booking(req.conference_id, classroom_id, req.child_id).await? {
-            return Err(AppError::Conflict(
-                "You already have a booking for this classroom in this conference".to_string()
-            ));
-        }
-
         // Check slot capacity
         let (capacity, booked_count) = self.dao.check_slot_capacity(req.slot_id).await?;
         if booked_count >= capacity as i64 {
@@ -368,6 +361,14 @@ impl ConferenceService {
 
     pub async fn cancel_booking(&self, booking_id: Uuid, auth: &AuthContext) -> ApiResult<()> {
         self.dao.cancel_booking(booking_id, auth.user_id).await
+    }
+
+    pub async fn get_classroom_student_bookings(
+        &self,
+        conference_id: Uuid,
+        classroom_id: Uuid,
+    ) -> ApiResult<Vec<StudentBookingStatus>> {
+        self.dao.get_classroom_student_bookings(conference_id, classroom_id).await
     }
 
     // ── Validation helpers ────────────────────────────────────────────────────

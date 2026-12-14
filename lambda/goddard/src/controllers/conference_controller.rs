@@ -37,7 +37,7 @@ pub struct MyBookingsQuery {
     pub school_id: Uuid,
 }
 
-// ── Admin: list ───────────────────────────────────────────────────────────────
+// ── Admin / staff: list ───────────────────────────────────────────────────────
 
 pub async fn list_conferences(
     State(svc): State<Arc<ConferenceService>>,
@@ -45,7 +45,6 @@ pub async fn list_conferences(
     Query(params): Query<SchoolQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     let school_id = params.school_id.unwrap_or(auth.school_id);
-    check_permission_admin_or_superadmin(&auth, &school_id)?;
     Ok(Json(svc.list_conferences(school_id, &auth).await?))
 }
 
@@ -200,4 +199,20 @@ pub async fn cancel_booking(
 ) -> Result<impl IntoResponse, AppError> {
     svc.cancel_booking(id, &auth).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ── Any school user: student booking status per classroom ─────────────────────
+
+#[derive(Deserialize)]
+pub struct StudentBookingsQuery {
+    pub classroom_id: Uuid,
+}
+
+pub async fn get_classroom_student_bookings(
+    State(svc): State<Arc<ConferenceService>>,
+    Extension(_auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Query(params): Query<StudentBookingsQuery>,
+) -> Result<impl IntoResponse, AppError> {
+    Ok(Json(svc.get_classroom_student_bookings(id, params.classroom_id).await?))
 }

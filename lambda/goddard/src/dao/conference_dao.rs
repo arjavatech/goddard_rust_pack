@@ -573,6 +573,7 @@ impl ConferenceDao {
             classroom_name: r.get("classroom_name"),
             booked_at: r.get("booked_at"),
             status: r.get("status"),
+            booked_by_name: None,
         }))
     }
 
@@ -590,13 +591,20 @@ impl ConferenceDao {
                       cb.slot_id, cs.start_time, cs.end_time,
                       cb.child_id, ch.first_name || ' ' || ch.last_name AS child_name,
                       cb.classroom_id, cl.name AS classroom_name,
-                      cb.booked_at, cb.status
+                      cb.booked_at, cb.status,
+                      u.first_name || ' ' || u.last_name AS booked_by_name
                FROM conference_bookings cb
                JOIN conferences c ON c.id = cb.conference_id
                JOIN conference_slots cs ON cs.id = cb.slot_id
                JOIN children ch ON ch.id = cb.child_id
                JOIN classrooms cl ON cl.id = cb.classroom_id
-               WHERE cb.parent_id = $1 AND cb.school_id = $2 AND cb.status = 'booked'
+               JOIN users u ON u.id = cb.parent_id
+               WHERE cb.school_id = $2 AND cb.status = 'booked'
+                 AND cb.child_id IN (
+                   SELECT ch2.id FROM children ch2
+                   WHERE (ch2.parent_id = $1 OR ch2.secondary_parent_id = $1)
+                     AND ch2.status = 'active'
+                 )
                ORDER BY c.conference_date ASC, cs.start_time ASC"#,
             &[&parent_id, &school_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -616,6 +624,7 @@ impl ConferenceDao {
             classroom_name: r.get("classroom_name"),
             booked_at: r.get("booked_at"),
             status: r.get("status"),
+            booked_by_name: r.get("booked_by_name"),
         }).collect())
     }
 
@@ -649,7 +658,13 @@ impl ConferenceDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(e.to_string()))?;
         client.execute(
-            "UPDATE conference_bookings SET status = 'cancelled', updated_at = NOW() WHERE id = $1 AND parent_id = $2",
+            r#"UPDATE conference_bookings SET status = 'cancelled', updated_at = NOW()
+               WHERE id = $1
+                 AND child_id IN (
+                   SELECT ch.id FROM children ch
+                   WHERE (ch.parent_id = $2 OR ch.secondary_parent_id = $2)
+                     AND ch.status = 'active'
+                 )"#,
             &[&booking_id, &parent_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())

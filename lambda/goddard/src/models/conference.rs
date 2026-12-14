@@ -155,6 +155,7 @@ pub struct BookingListItem {
     pub classroom_name: String,
     pub booked_at: DateTime<Utc>,
     pub status: String,
+    pub booked_by_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

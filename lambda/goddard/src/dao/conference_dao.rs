@@ -518,6 +518,7 @@ impl ConferenceDao {
                ON CONFLICT (conference_id, classroom_id, child_id)
                DO UPDATE SET slot_id = EXCLUDED.slot_id,
                              classroom_id = EXCLUDED.classroom_id,
+                             parent_id = EXCLUDED.parent_id,
                              status = 'booked',
                              updated_at = NOW()
                RETURNING id, booked_at"#,

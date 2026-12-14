@@ -1126,83 +1126,83 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .with_state(device_token_dao)
         // Employee Management APIs
         .route(
-            "/employees/invite",
+            "/teachers/invite",
             post(invite_employee).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/resend-invite",
+            "/teachers/:employee_id/resend-invite",
             post(resend_employee_invite).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/bulk",
+            "/teachers/bulk",
             post(bulk_create_employees).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/me",
+            "/teachers/me",
             get(get_current_employee).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employees",
+            "/teachers",
             get(get_employees).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id",
+            "/teachers/:employee_id",
             get(get_employee_by_id).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employees/:employee_id",
+            "/teachers/:employee_id",
             patch(update_employee).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id",
+            "/teachers/:employee_id",
             delete(deactivate_employee).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/activate",
+            "/teachers/:employee_id/activate",
             patch(activate_employee).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/forms",
+            "/teachers/:employee_id/forms",
             get(get_employee_forms).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         // Employee Form Templates (Admin only)
         .route(
-            "/employee-form-templates",
+            "/teacher-form-templates",
             post(create_employee_form_template)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates",
+            "/teacher-form-templates",
             get(get_employee_form_templates)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates",
+            "/teacher-form-templates",
             put(update_employee_form_template)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates",
+            "/teacher-form-templates",
             delete(delete_employee_form_template)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates/:id/pdf/upload-intent",
+            "/teacher-form-templates/:id/pdf/upload-intent",
             post(employee_template_pdf_upload_intent)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates/:id/pdf/complete-upload",
+            "/teacher-form-templates/:id/pdf/complete-upload",
             post(complete_employee_template_pdf_upload)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates/:id/pdf",
+            "/teacher-form-templates/:id/pdf",
             get(employee_template_pdf_url)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-templates/:id/pdf",
+            "/teacher-form-templates/:id/pdf",
             delete(remove_employee_template_pdf)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
@@ -1228,82 +1228,82 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         )
         // Employee Form Assignments (Admin manages; Employee reads)
         .route(
-            "/employee-form-assignments",
+            "/teacher-form-assignments",
             post(assign_employee_form).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/review-queue",
+            "/teacher-form-assignments/review-queue",
             get(get_employee_form_review_queue)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/list",
+            "/teacher-form-assignments/list",
             get(list_employee_form_assignments_by_template)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/assign-to-school",
+            "/teacher-form-assignments/assign-to-school",
             post(assign_employee_form_to_school)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments",
+            "/teacher-form-assignments",
             get(get_employee_form_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employee-form-assignments",
+            "/teacher-form-assignments",
             delete(delete_employee_form_assignment)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/review",
+            "/teacher-form-assignments/review",
             put(review_employee_form_assignment)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/bulk-review",
+            "/teacher-form-assignments/bulk-review",
             post(bulk_review_employee_form_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/bulk",
+            "/teacher-form-assignments/bulk",
             delete(bulk_delete_employee_form_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/revoke",
+            "/teacher-form-assignments/revoke",
             post(revoke_employee_form_assignment)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/:id/approved-metadata",
+            "/teacher-form-assignments/:id/approved-metadata",
             patch(update_employee_form_metadata)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         // Fillout webhook for employee form submissions (public)
         .route(
-            "/employee-form-submissions/webhook",
+            "/teacher-form-submissions/webhook",
             post(employee_form_submission_webhook),
         )
         // Bulk employee form reminders
         .route(
-            "/emails/bulk-employee-form-reminders",
+            "/emails/bulk-teacher-form-reminders",
             post(send_bulk_employee_form_reminders)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/:id/manual-pdf/upload-intent",
+            "/teacher-form-assignments/:id/manual-pdf/upload-intent",
             post(employee_manual_pdf_upload_intent)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/:id/manual-pdf/complete-upload",
+            "/teacher-form-assignments/:id/manual-pdf/complete-upload",
             post(employee_manual_pdf_complete_upload)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/:id/manual-pdf",
+            "/teacher-form-assignments/:id/manual-pdf",
             get(get_employee_manual_pdf_url)
                 .post(upload_employee_manual_pdf)
                 .delete(delete_employee_manual_pdf)
@@ -1314,7 +1314,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             post(invite_with_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employee-form-assignments/:id/revoke",
+            "/teacher-form-assignments/:id/revoke",
             delete(hard_delete_employee_form_assignment)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
@@ -1744,35 +1744,35 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .with_state(owner_service)
         // Offer Letter APIs
         .route(
-            "/employees/:employee_id/offer-letter",
+            "/teachers/:employee_id/offer-letter",
             post(create_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter",
+            "/teachers/:employee_id/offer-letter",
             get(get_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employees/:employee_id/offer-letter",
+            "/teachers/:employee_id/offer-letter",
             patch(update_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/send",
+            "/teachers/:employee_id/offer-letter/send",
             post(send_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/resend",
+            "/teachers/:employee_id/offer-letter/resend",
             post(resend_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/review",
+            "/teachers/:employee_id/offer-letter/review",
             post(review_offer_letter).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/view",
+            "/teachers/:employee_id/offer-letter/view",
             post(mark_offer_letter_viewed).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/history",
+            "/teachers/:employee_id/offer-letter/history",
             get(get_offer_letter_history).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
@@ -1788,19 +1788,19 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             post(mark_offer_viewed_public),
         )
         .route(
-            "/employees/:employee_id/offer-letter/manual-upload-intent",
+            "/teachers/:employee_id/offer-letter/manual-upload-intent",
             post(offer_letter_manual_upload_intent).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/manual-upload-complete",
+            "/teachers/:employee_id/offer-letter/manual-upload-complete",
             post(offer_letter_manual_upload_complete).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/employees/me/offer-letter/manual-pdf-url",
+            "/teachers/me/offer-letter/manual-pdf-url",
             get(offer_letter_my_manual_pdf_url).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
-            "/employees/:employee_id/offer-letter/manual-pdf-url",
+            "/teachers/:employee_id/offer-letter/manual-pdf-url",
             get(offer_letter_manual_pdf_url).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(offer_letter_service)

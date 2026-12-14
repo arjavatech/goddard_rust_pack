@@ -100,7 +100,7 @@ impl UserMetadata {
     /// these claims; parents keep the normal Supabase provider metadata only.
     pub fn to_taptime_app_metadata(&self) -> serde_json::Value {
         let taptime_role = match self.role.as_deref() {
-            Some("Employee") => Some("employee"),
+            Some("Teacher") | Some("Employee") => Some("teacher"),
             Some("Admin") => Some("admin"),
             Some("SuperAdmin") => Some("super_admin"),
             _ => None,
@@ -276,7 +276,7 @@ impl SupabaseClient {
         role: &str,
     ) -> Result<(), AppError> {
         let taptime_role = match role {
-            "Employee" => "employee",
+            "Teacher" | "Employee" => "teacher",
             "Admin" => "admin",
             "SuperAdmin" => "super_admin",
             _ => return Err(AppError::Validation("Unsupported TapTime access role".into())),

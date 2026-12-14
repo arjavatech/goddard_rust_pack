@@ -24,7 +24,7 @@ impl DocumentRequestService {
     pub async fn publish(&self, request_id: Uuid, actor: Uuid) -> ApiResult<DocumentRequestSummary> {
         let summary=self.dao.publish_request(request_id, actor).await?;
         for user_id in self.dao.recipient_users(request_id,None).await? {
-            self.notifications.notify_user(user_id,CreateNotification{school_id:summary.school_id,notification_type:"document_requested".into(),title:"New document requested".into(),body:format!("{} is required.",summary.document_name),related_entity_id:Some(request_id),related_entity_type:Some("document_request".into()),action_url:Some(if summary.audience=="student" {"/dashboard/documents".into()} else {"/employee/documents".into()})}).await;
+            self.notifications.notify_user(user_id,CreateNotification{school_id:summary.school_id,notification_type:"document_requested".into(),title:"New document requested".into(),body:format!("{} is required.",summary.document_name),related_entity_id:Some(request_id),related_entity_type:Some("document_request".into()),action_url:Some(if summary.audience=="student" {"/dashboard/documents".into()} else {"/teacher/documents".into()})}).await;
         }
         Ok(summary)
     }
@@ -66,10 +66,10 @@ impl DocumentRequestService {
         let item=self.dao.complete_upload(assignment_id,user,data).await?;
         if data.auto_approve.unwrap_or(false) {
             for user_id in self.dao.recipient_users(item.request_id,Some(assignment_id)).await? {
-                self.notifications.notify_user(user_id,CreateNotification{school_id,notification_type:"document_approved".into(),title:"Document approved".into(),body:format!("{} has been approved.",item.document_name),related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/dashboard/documents".into()} else {"/employee/documents".into()})}).await;
+                self.notifications.notify_user(user_id,CreateNotification{school_id,notification_type:"document_approved".into(),title:"Document approved".into(),body:format!("{} has been approved.",item.document_name),related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/dashboard/documents".into()} else {"/teacher/documents".into()})}).await;
             }
         } else {
-            self.notifications.notify_school_admins(CreateNotification{school_id,notification_type:"document_submitted".into(),title:"Document ready for review".into(),body:format!("{} was submitted for {}.",item.subject_name,item.document_name),related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/admin/documents/review".into()} else {"/admin/employee-documents/review".into()})}, None).await;
+            self.notifications.notify_school_admins(CreateNotification{school_id,notification_type:"document_submitted".into(),title:"Document ready for review".into(),body:format!("{} was submitted for {}.",item.subject_name,item.document_name),related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/admin/documents/review".into()} else {"/admin/teacher-documents/review".into()})}, None).await;
         }
         Ok(item)
     }
@@ -78,7 +78,7 @@ impl DocumentRequestService {
         let item=self.dao.review(assignment_id,actor,data).await?;
         for user_id in self.dao.recipient_users(item.request_id,Some(assignment_id)).await? {
             let rejected=data.status=="rejected";
-            self.notifications.notify_user(user_id,CreateNotification{school_id:item.school_id,notification_type:if rejected {"document_rejected".into()} else {"document_approved".into()},title:if rejected {"Document re-upload required".into()} else {"Document approved".into()},body:if rejected {format!("{} needs changes: {}",item.document_name,data.reason.as_deref().unwrap_or("Please upload a corrected document."))} else {format!("{} has been approved.",item.document_name)},related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/dashboard/documents".into()} else {"/employee/documents".into()})}).await;
+            self.notifications.notify_user(user_id,CreateNotification{school_id:item.school_id,notification_type:if rejected {"document_rejected".into()} else {"document_approved".into()},title:if rejected {"Document re-upload required".into()} else {"Document approved".into()},body:if rejected {format!("{} needs changes: {}",item.document_name,data.reason.as_deref().unwrap_or("Please upload a corrected document."))} else {format!("{} has been approved.",item.document_name)},related_entity_id:Some(assignment_id),related_entity_type:Some("document_assignment".into()),action_url:Some(if item.audience=="student" {"/dashboard/documents".into()} else {"/teacher/documents".into()})}).await;
         }
         Ok(item)
     }

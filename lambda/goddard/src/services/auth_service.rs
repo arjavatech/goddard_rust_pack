@@ -1123,7 +1123,7 @@ impl AuthService {
             "SuperAdmin" => crate::models::schema::UserRole::SuperAdmin,
             "Admin"      => crate::models::schema::UserRole::Admin,
             "Owner"      => crate::models::schema::UserRole::Owner,
-            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher,
+            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher, // "Employee" kept as alias for existing sessions
             _            => crate::models::schema::UserRole::Parent,
         };
         let token = crate::middleware::auth::create_jwt(user.id, user.school_id, role, user.email.clone())?;
@@ -1214,7 +1214,7 @@ impl AuthService {
             ));
         }
 
-        let allowed_roles = vec!["SuperAdmin", "Admin", "Teacher", "Employee", "Parent", "primary-parent", "secondary-parent"];
+        let allowed_roles = vec!["SuperAdmin", "Admin", "Teacher", "Parent", "primary-parent", "secondary-parent"];
         if !allowed_roles.contains(&request.new_role.as_str()) {
             return Err(AppError::Validation(format!(
                 "Invalid role. Allowed roles: {}",
@@ -1229,11 +1229,11 @@ impl AuthService {
 
         self.supabase_client.update_user_role_metadata(old_user.id, &request.new_role).await?;
 
-        if request.new_role == "Employee" {
+        if request.new_role == "Teacher" {
             self.employee_dao
                 .create_employee_if_not_exists(old_user.id, old_user.school_id)
                 .await?;
-            tracing::info!("✅ Employee record created for user {} (id: {})", request.email, old_user.id);
+            tracing::info!("✅ Teacher record created for user {} (id: {})", request.email, old_user.id);
         }
 
         tracing::info!("✅ User {} role changed from {} to {}", request.email, old_role, request.new_role);
@@ -1276,7 +1276,7 @@ impl AuthService {
         let role = match user.role.as_str() {
             "Admin"             => crate::models::schema::UserRole::Admin,
             "Owner"             => crate::models::schema::UserRole::Owner,
-            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher,
+            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher, // "Employee" kept as alias for existing sessions
             _                   => crate::models::schema::UserRole::Parent,
         };
 

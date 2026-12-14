@@ -291,13 +291,13 @@ impl EmployeeFormAssignmentDao {
             .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
 
         let total_row = transaction.query_one(
-            "SELECT COUNT(*) FROM employees e JOIN users u ON u.id = e.user_id WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) AND u.role != 'Admin'",
+            "SELECT COUNT(*) FROM employees e JOIN users u ON u.id = e.user_id WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count active employees: {}", e)))?;
         let total_active_employees: i64 = total_row.get(0);
 
         let total_admin_row = transaction.query_one(
-            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role = 'Admin' AND COALESCE(is_active, true) = true",
+            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(is_active, true) = true",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count active admins: {}", e)))?;
         let total_active_admins: i64 = total_admin_row.get(0);
@@ -309,7 +309,7 @@ impl EmployeeFormAssignmentDao {
              JOIN users u ON u.id = e.user_id
              JOIN employee_form_assignments a ON a.employee_id = e.id
              WHERE e.school_id = $1
-               AND u.role != 'Admin'
+               AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                AND a.employee_form_template_id = $2
                AND (e.is_active = true OR e.is_active IS NULL)
                AND (a.is_active = true OR a.is_active IS NULL)",
@@ -321,7 +321,7 @@ impl EmployeeFormAssignmentDao {
             "SELECT COUNT(DISTINCT u.id)
              FROM users u
              WHERE u.school_id = $1
-               AND u.role = 'Admin'
+               AND u.role IN ('Admin', 'Owner', 'SuperAdmin')
                AND COALESCE(u.is_active, true) = true
                AND EXISTS (
                    SELECT 1 FROM employee_form_assignments a
@@ -348,7 +348,7 @@ impl EmployeeFormAssignmentDao {
              JOIN users u ON u.id = e.user_id
              WHERE e.school_id = $1
                AND (e.is_active = true OR e.is_active IS NULL)
-               AND u.role != 'Admin'
+               AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                AND NOT EXISTS (
                    SELECT 1 FROM employee_form_assignments a
                    WHERE a.employee_id = e.id
@@ -371,7 +371,7 @@ impl EmployeeFormAssignmentDao {
                     'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
              FROM users u
              WHERE u.school_id = $1
-               AND u.role = 'Admin'
+               AND u.role IN ('Admin', 'Owner', 'SuperAdmin')
                AND COALESCE(u.is_active, true) = true
                AND NOT EXISTS (
                    SELECT 1 FROM employee_form_assignments a
@@ -889,13 +889,13 @@ impl EmployeeFormAssignmentDao {
             .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
 
         let total_row = transaction.query_one(
-            "SELECT COUNT(*) FROM vendors v JOIN users u ON u.id = v.user_id WHERE v.school_id = $1 AND (v.is_active = true OR v.is_active IS NULL) AND u.role != 'Admin'",
+            "SELECT COUNT(*) FROM vendors v JOIN users u ON u.id = v.user_id WHERE v.school_id = $1 AND (v.is_active = true OR v.is_active IS NULL) AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count active vendors: {}", e)))?;
         let total_active_vendors: i64 = total_row.get(0);
 
         let total_admin_row = transaction.query_one(
-            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role = 'Admin' AND COALESCE(is_active, true) = true",
+            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(is_active, true) = true",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to count active admins: {}", e)))?;
         let total_active_admins: i64 = total_admin_row.get(0);
@@ -907,7 +907,7 @@ impl EmployeeFormAssignmentDao {
              JOIN users u ON u.id = v.user_id
              JOIN employee_form_assignments a ON a.vendor_id = v.id
              WHERE v.school_id = $1
-               AND u.role != 'Admin'
+               AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                AND a.employee_form_template_id = $2
                AND (v.is_active = true OR v.is_active IS NULL)
                AND (a.is_active = true OR a.is_active IS NULL)",
@@ -919,7 +919,7 @@ impl EmployeeFormAssignmentDao {
             "SELECT COUNT(DISTINCT u.id)
              FROM users u
              WHERE u.school_id = $1
-               AND u.role = 'Admin'
+               AND u.role IN ('Admin', 'Owner', 'SuperAdmin')
                AND COALESCE(u.is_active, true) = true
                AND EXISTS (
                    SELECT 1 FROM employee_form_assignments a
@@ -946,7 +946,7 @@ impl EmployeeFormAssignmentDao {
              JOIN users u ON u.id = v.user_id
              WHERE v.school_id = $1
                AND (v.is_active = true OR v.is_active IS NULL)
-               AND u.role != 'Admin'
+               AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                AND NOT EXISTS (
                    SELECT 1 FROM employee_form_assignments a
                    WHERE a.vendor_id = v.id
@@ -967,7 +967,7 @@ impl EmployeeFormAssignmentDao {
                     'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW()
              FROM users u
              WHERE u.school_id = $1
-               AND u.role = 'Admin'
+               AND u.role IN ('Admin', 'Owner', 'SuperAdmin')
                AND COALESCE(u.is_active, true) = true
                AND NOT EXISTS (
                    SELECT 1 FROM employee_form_assignments a

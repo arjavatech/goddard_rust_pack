@@ -219,7 +219,7 @@ impl TapTimeMappingService {
             {
                 2 => "Super Admin",
                 1 => "Admin",
-                _ => "Employee",
+                _ => "Teacher",
             };
             if let Some(object) = user.as_object_mut() {
                 object.insert("role_label".into(), serde_json::Value::String(role_label.into()));
@@ -456,7 +456,7 @@ impl TapTimeMappingService {
             }
             if existing_pins.contains(&pin) { return Err(AppError::Conflict("No free four-digit TapTime PIN is available".into())); }
         }
-        let role = match user.role.as_str() { "Employee" => "employee", "Admin" => "admin", "SuperAdmin" => "super_admin", _ => return Err(AppError::Validation("Unsupported Goddard role".into())) };
+        let role = match user.role.as_str() { "Teacher" | "Employee" => "employee", "Admin" => "admin", "SuperAdmin" => "super_admin", _ => return Err(AppError::Validation("Unsupported Goddard role".into())) };
         let response = self.taptime.deliver(request.school_id, request.goddard_user_id, "upsert", &serde_json::json!({
             "first_name": user.first_name, "last_name": user.last_name, "email": user.email,
             "phone_number": phone, "pin": pin, "role": role,

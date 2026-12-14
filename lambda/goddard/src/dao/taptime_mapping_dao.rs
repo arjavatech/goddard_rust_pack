@@ -66,7 +66,7 @@ impl TapTimeMappingDao {
                    FROM users u
                    LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
                    WHERE u.school_id = $1
-                     AND u.role IN ('Employee', 'Admin', 'SuperAdmin')
+                     AND u.role IN ('Teacher', 'Admin', 'Owner', 'SuperAdmin')
                      AND COALESCE(u.is_active, true) = true
                    ORDER BY u.first_name, u.last_name"#,
                 &[&school_id],

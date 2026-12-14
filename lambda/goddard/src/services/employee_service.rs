@@ -93,7 +93,7 @@ impl EmployeeService {
     fn employee_dashboard_url() -> String {
         let base = env::var("FRONTEND_URL")
             .unwrap_or_else(|_| "https://goddardschool.org".to_string());
-        format!("{}/employee/dashboard", base)
+        format!("{}/teacher/dashboard", base)
     }
 
     // ─── Employee CRUD ─────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ impl EmployeeService {
             Some(req.school_id),
             Some(req.first_name.clone()),
             Some(req.last_name.clone()),
-            Some("Employee".to_string()),
+            Some("Teacher".to_string()),
             req.phone.clone(),
             Some(true),
         )
@@ -172,7 +172,7 @@ impl EmployeeService {
         // Create 7-day invite token
         let invite_token = self
             .auth_dao
-            .create_invite_token(&req.email, "Employee", req.school_id)
+            .create_invite_token(&req.email, "Teacher", req.school_id)
             .await
             .unwrap_or_else(|e| {
                 tracing::warn!("Failed to store invite token for {}: {}", req.email, e);
@@ -240,7 +240,7 @@ impl EmployeeService {
         let school_name = self.school_dao.get_school_name(&req.school_id).await
             .map_err(|_| AppError::NotFound("School not found".to_string()))?;
 
-        let display_role = if role_str == "admin" { "Admin" } else { "Employee" };
+        let display_role = if role_str == "admin" { "Admin" } else { "Teacher" };
 
         let metadata = UserMetadata::new(
             Some(req.school_id),
@@ -337,7 +337,7 @@ impl EmployeeService {
                 body,
                 related_entity_id: Some(offer.id),
                 related_entity_type: Some("offer_letter".to_string()),
-                action_url: Some("/employee/offer-letter".to_string()),
+                action_url: Some("/teacher/offer-letter".to_string()),
             }).await;
             true
         } else {
@@ -379,7 +379,7 @@ impl EmployeeService {
             .map_err(|_| AppError::NotFound("School not found".to_string()))?;
         let token = self
             .auth_dao
-            .create_invite_token(&employee.email, "Employee", school_id)
+            .create_invite_token(&employee.email, "Teacher", school_id)
             .await?;
         let link = format!("{}/enrollments/activate/{}", Self::api_base_url(), token);
         let email_sent = match self
@@ -483,7 +483,7 @@ impl EmployeeService {
                 Some(req.school_id),
                 Some(employee_input.first_name.trim().to_string()),
                 Some(employee_input.last_name.trim().to_string()),
-                Some("Employee".to_string()),
+                Some("Teacher".to_string()),
                 employee_input.phone_number.clone(),
                 Some(true),
             );

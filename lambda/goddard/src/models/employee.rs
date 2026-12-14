@@ -431,7 +431,8 @@ pub struct SchoolMember {
     pub first_name: String,
     pub last_name: String,
     pub email: Option<String>,
-    pub member_type: String, // "employee" or "admin"
+    pub role: String,
+    pub member_type: String,
 }
 
 #[derive(Debug, Deserialize)]

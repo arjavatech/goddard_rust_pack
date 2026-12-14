@@ -164,7 +164,7 @@ impl OfferLetterService {
             .map_err(|_| AppError::NotFound("School not found".to_string()))?;
 
         let invite_token = self.auth_dao
-            .create_invite_token(&offer.email, "Employee", school_id)
+            .create_invite_token(&offer.email, "Teacher", school_id)
             .await
             .unwrap_or_else(|e| {
                 tracing::warn!("Failed to create invite token for offer letter: {}", e);
@@ -189,7 +189,7 @@ impl OfferLetterService {
                 &offer.first_name,
                 &offer.last_name,
                 &school_name,
-                "Employee",
+                "Teacher",
                 &updated_offer.id.to_string(),
                 &Self::app_url(),
                 &account_setup_url,
@@ -207,7 +207,7 @@ impl OfferLetterService {
                 body,
                 related_entity_id: Some(updated_offer.id),
                 related_entity_type: Some("offer_letter".to_string()),
-                action_url: Some("/employee/offer-letter".to_string()),
+                action_url: Some("/teacher/offer-letter".to_string()),
             }).await;
         }
 
@@ -249,7 +249,7 @@ impl OfferLetterService {
                     body,
                     related_entity_id: Some(updated_offer.id),
                     related_entity_type: Some("offer_letter".to_string()),
-                    action_url: Some("/employee/offer-letter".to_string()),
+                    action_url: Some("/teacher/offer-letter".to_string()),
                 }).await;
             }
         }

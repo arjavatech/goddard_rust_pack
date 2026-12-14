@@ -217,6 +217,23 @@ impl TapTimeService {
         unreachable!()
     }
 
+    /// Proxy a `/me/*` endpoint on behalf of a specific employee using service credentials.
+    /// Calls the equivalent admin endpoint and appends `employee_id` as a filter param.
+    pub async fn fetch_for_employee(
+        &self,
+        school_id: Uuid,
+        emp_id: &str,
+        admin_path: &str,
+        extra_query: Option<&str>,
+    ) -> Result<Value, AppError> {
+        let qs = match extra_query {
+            Some(q) if !q.is_empty() => format!("?{}&employee_id={}", q, emp_id),
+            _ => format!("?employee_id={}", emp_id),
+        };
+        let path = format!("/v1/integrations{}{}", admin_path, qs);
+        self.request_json(reqwest::Method::GET, &path, school_id, None, None).await
+    }
+
     async fn request_json(
         &self,
         method: reqwest::Method,

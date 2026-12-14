@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Path, Query, RawQuery, State},
     Extension, Json,
 };
 use serde::{Deserialize, Serialize};
@@ -166,6 +166,19 @@ pub async fn update_employee_pin(
 ) -> Result<Json<UpdateEmployeePinResponse>, AppError> {
     service.update_employee_pin(&actor, query.school_id, goddard_user_id, &request.pin).await?;
     Ok(Json(UpdateEmployeePinResponse { status: "updated" }))
+}
+
+/// Proxy a TapTime `/me/*` endpoint through the backend using service credentials.
+/// Used during impersonation when the caller holds a Goddard JWT instead of a Supabase JWT.
+pub async fn proxy_taptime_me(
+    State(service): State<Arc<TapTimeMappingService>>,
+    Extension(actor): Extension<AuthContext>,
+    Path(rest): Path<String>,
+    RawQuery(raw_query): RawQuery,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let me_path = format!("/{}", rest);
+    let result = service.proxy_me_data(&actor, &me_path, raw_query.as_deref()).await?;
+    Ok(Json(result))
 }
 
 /// Stores the local PIN mirror after the browser has received a successful

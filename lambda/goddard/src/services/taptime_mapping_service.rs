@@ -143,6 +143,26 @@ impl TapTimeMappingService {
         }).collect())
     }
 
+    /// Proxy a TapTime `/me/*` endpoint using service credentials on behalf of the actor.
+    /// Used when the caller holds a Goddard JWT (e.g. during impersonation) instead of a Supabase JWT.
+    pub async fn proxy_me_data(
+        &self,
+        actor: &AuthContext,
+        me_path: &str,
+        extra_query: Option<&str>,
+    ) -> ApiResult<serde_json::Value> {
+        self.ensure_enabled(actor.school_id).await?;
+        let users = self.mappings.eligible_users(actor.school_id).await?;
+        let user = users.iter()
+            .find(|u| u.user_id == actor.user_id)
+            .ok_or_else(|| AppError::NotFound("No TapTime mapping found for this user".into()))?;
+        let emp_id = user.taptime_employee_id
+            .ok_or_else(|| AppError::NotFound("User is not mapped to a TapTime employee".into()))?;
+        self.taptime
+            .fetch_for_employee(actor.school_id, &emp_id.to_string(), me_path, extra_query)
+            .await
+    }
+
     /// Updates TapTime directly, then mirrors the confirmed value locally.
     pub async fn update_employee_pin(
         &self,

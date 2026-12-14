@@ -167,7 +167,7 @@ use controllers::{
         vendor_template_pdf_upload_intent, vendor_template_pdf_url,
     },
         taptime_mapping_controller::{
-            attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, reconcile_users, update_employee_pin,
+            attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, proxy_taptime_me, reconcile_users, update_employee_pin,
         redeem_pairing_code, setup_status, sync_access, taptime_settings, update_taptime_settings,
     },
 };
@@ -499,6 +499,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/taptime/me/pin",
             patch(mirror_own_pin).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/taptime/me/*rest",
+            get(proxy_taptime_me).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .route(
             "/taptime/available-users",

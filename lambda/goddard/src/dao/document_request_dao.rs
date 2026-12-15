@@ -302,7 +302,7 @@ impl DocumentRequestDao {
               p.first_name || ' ' || p.last_name,p.email,cl.name,COALESCE(u.email, au.email, vu.email),a.submitted_at,a.reviewed_at,a.rejection_reason,a.latest_submission_id,s.original_file_name,s.content_type,s.file_size_bytes,
               (SELECT COUNT(*) FROM document_submissions ds WHERE ds.assignment_id=a.id),
               a.form_academic_year,a.approved_form_name,a.child_id,a.employee_id,a.admin_user_id,c.parent_id,
-              CASE WHEN a.vendor_id IS NOT NULL THEN 'vendor' WHEN a.admin_user_id IS NOT NULL THEN 'admin' WHEN u.role IN ('Admin', 'Owner', 'SuperAdmin') THEN 'admin' WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END,
+              CASE WHEN a.vendor_id IS NOT NULL THEN 'vendor' WHEN a.admin_user_id IS NOT NULL THEN CASE au.role WHEN 'SuperAdmin' THEN 'super_admin' WHEN 'Owner' THEN 'owner' ELSE 'admin' END WHEN a.employee_id IS NOT NULL THEN 'employee' ELSE NULL END,
               r.validity_period_value,
               r.validity_period_unit,
               a.document_issued_on,

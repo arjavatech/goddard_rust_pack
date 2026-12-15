@@ -1081,10 +1081,13 @@ impl EmployeeFormAssignmentDao {
                 assigned_at: row.get("assigned_at"),
                 assignee_type: if vendor_id.is_some() {
                     "vendor".to_string()
-                } else if user_role == "Admin" || user_role == "SuperAdmin" {
-                    "admin".to_string()
                 } else {
-                    "employee".to_string()
+                    match user_role.as_str() {
+                        "SuperAdmin" => "super_admin".to_string(),
+                        "Owner"      => "owner".to_string(),
+                        "Admin"      => "admin".to_string(),
+                        _            => "employee".to_string(),
+                    }
                 },
             }
         }).collect())

@@ -1431,4 +1431,64 @@ impl SupabaseClient {
         tracing::info!("✅ Role metadata updated for user {} to {}", user_id, new_role);
         Ok(())
     }
+
+    /// Create a real Supabase session for a user by generating a magic-link OTP (no email sent)
+    /// and immediately exchanging it for a session. Returns a valid ES256-signed Supabase JWT.
+    /// Used during impersonation so TapTime /me/* calls work with the teacher's real identity.
+    pub async fn create_session_for_user(&self, _user_id: Uuid, email: &str) -> Result<String, AppError> {
+        // Step 1: Generate magic-link OTP via admin API — does NOT send any email
+        let gen_url = format!("{}/auth/v1/admin/generate_link", self.project_url);
+        let gen_response = self.client
+            .post(&gen_url)
+            .header("Authorization", format!("Bearer {}", self.service_role_key))
+            .header("apikey", &self.service_role_key)
+            .json(&serde_json::json!({ "type": "magiclink", "email": email }))
+            .send()
+            .await
+            .map_err(|e| AppError::ExternalService(format!("Supabase generate_link failed: {e}")))?;
+
+        if !gen_response.status().is_success() {
+            let status = gen_response.status().as_u16();
+            let body = gen_response.text().await.unwrap_or_default();
+            return Err(AppError::ExternalService(format!(
+                "Supabase generate_link error (status {}): {}", status, body
+            )));
+        }
+
+        let gen_data: serde_json::Value = gen_response.json().await
+            .map_err(|e| AppError::ExternalService(format!("Invalid generate_link response: {e}")))?;
+
+        let hashed_token = gen_data["hashed_token"]
+            .as_str()
+            .ok_or_else(|| AppError::ExternalService(
+                format!("No hashed_token in generate_link response: {}", gen_data)
+            ))?
+            .to_string();
+
+        // Step 2: Exchange the token hash for a real Supabase session (no redirect_to → returns JSON)
+        let verify_url = format!("{}/auth/v1/verify", self.project_url);
+        let verify_response = self.client
+            .post(&verify_url)
+            .header("apikey", &self.anon_key)
+            .json(&serde_json::json!({ "type": "magiclink", "token_hash": hashed_token }))
+            .send()
+            .await
+            .map_err(|e| AppError::ExternalService(format!("Supabase verify failed: {e}")))?;
+
+        if !verify_response.status().is_success() {
+            let status = verify_response.status().as_u16();
+            let body = verify_response.text().await.unwrap_or_default();
+            return Err(AppError::ExternalService(format!(
+                "Supabase verify error (status {}): {}", status, body
+            )));
+        }
+
+        let verify_data: serde_json::Value = verify_response.json().await
+            .map_err(|e| AppError::ExternalService(format!("Invalid verify response: {e}")))?;
+
+        verify_data["access_token"]
+            .as_str()
+            .map(|s| s.to_string())
+            .ok_or_else(|| AppError::ExternalService(format!("No access_token in verify response: {}", verify_data)))
+    }
 }

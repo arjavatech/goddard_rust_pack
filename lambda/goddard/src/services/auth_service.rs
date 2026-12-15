@@ -1284,8 +1284,17 @@ impl AuthService {
 
         tracing::info!("🔍 Impersonation token issued for user {} ({})", user.id, user.role);
 
+        let taptime_token = match self.supabase_client.create_session_for_user(user.id, &user.email).await {
+            Ok(t) => Some(t),
+            Err(e) => {
+                tracing::warn!("⚠️ Failed to create Supabase session for TapTime (user {}): {}", user.id, e);
+                None
+            }
+        };
+
         Ok(serde_json::json!({
             "token": token,
+            "taptime_token": taptime_token,
             "taptime_employee_id": user.taptime_employee_id,
             "user": {
                 "id": user.id,

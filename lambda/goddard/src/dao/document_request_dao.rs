@@ -264,7 +264,7 @@ impl DocumentRequestDao {
                     count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) VALUES ($1,$2,$4,$3,$3,$3) ON CONFLICT DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
                 }
                 for id in vendor_ids {
-                    count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at) SELECT $1,$2,v.id,$3,$3,$3 FROM vendors v WHERE v.id=$4 AND v.school_id=$2 ON CONFLICT (document_request_id, vendor_id) DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
+                    count += client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at) SELECT $1,$2,v.id,$3,$3,$3 FROM vendors v WHERE v.id=$4 AND v.school_id=$2 ON CONFLICT (document_request_id, vendor_id) WHERE vendor_id IS NOT NULL DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
                 }
             }
             count

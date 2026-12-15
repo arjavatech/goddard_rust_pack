@@ -1291,6 +1291,11 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             "/teacher-form-submissions/webhook",
             post(employee_form_submission_webhook),
         )
+        // Unified staff webhook URL used by Fillout form builder config
+        .route(
+            "/employee-form-submissions/webhook",
+            post(employee_form_submission_webhook),
+        )
         // Bulk employee form reminders
         .route(
             "/emails/bulk-teacher-form-reminders",

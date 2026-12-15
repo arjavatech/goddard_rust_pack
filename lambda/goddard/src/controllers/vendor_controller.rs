@@ -481,11 +481,13 @@ pub async fn update_vendor_form_metadata(
 
 #[derive(Deserialize)]
 pub struct VendorFormWebhookQuery {
+    pub employee_form_assignment_id: Option<Uuid>,
     pub vendor_form_assignment_id: Option<Uuid>,
 }
 
 #[derive(Deserialize)]
 pub struct VendorFormWebhookPayload {
+    pub employee_form_assignment_id: Option<Uuid>,
     pub vendor_form_assignment_id: Option<Uuid>,
     pub fillout_submission_id: Option<String>,
     pub form_data: Option<serde_json::Value>,
@@ -513,11 +515,12 @@ pub async fn vendor_form_submission_webhook(
         return Err(AppError::Authentication("Invalid API key".to_string()));
     }
 
-    let assignment_id = query
-        .vendor_form_assignment_id
+    let assignment_id = query.employee_form_assignment_id
+        .or(payload.employee_form_assignment_id)
+        .or(query.vendor_form_assignment_id)
         .or(payload.vendor_form_assignment_id)
         .ok_or_else(|| {
-            AppError::Validation("vendor_form_assignment_id is required".to_string())
+            AppError::Validation("employee_form_assignment_id is required".to_string())
         })?;
 
     let submission_id = payload

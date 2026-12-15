@@ -71,6 +71,7 @@ pub struct DocumentRecipient {
     #[serde(default)]
     pub is_assigned: bool,
     pub recipient_type: String,
+    pub role: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -109,7 +109,8 @@ impl DocumentRequestDao {
             client.query(
                 "SELECT c.id, c.first_name || ' ' || c.last_name, p.email, cl.name,
                         EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND child_id=c.id) AS is_assigned,
-                        'student'::text AS recipient_type
+                        'student'::text AS recipient_type,
+                        NULL::text AS role
                  FROM enrollments e
                  JOIN children c ON c.id=e.child_id
                  JOIN users p ON p.id=c.parent_id
@@ -125,7 +126,8 @@ impl DocumentRequestDao {
             client.query(
                 "SELECT u.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
                         EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND admin_user_id=u.id) AS is_assigned,
-                        'admin'::text AS recipient_type
+                        'admin'::text AS recipient_type,
+                        u.role AS role
                  FROM users u
                  WHERE u.school_id=$1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(u.is_active,true)=true
                  ORDER BY u.first_name,u.last_name",
@@ -136,27 +138,30 @@ impl DocumentRequestDao {
                 "SELECT e.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
                         (EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND employee_id=e.id)
                          OR EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND admin_user_id=e.user_id)) AS is_assigned,
-                        'employee'::text AS recipient_type
+                        'employee'::text AS recipient_type,
+                        NULL::text AS role
                  FROM employees e JOIN users u ON u.id=e.user_id
                  WHERE e.school_id=$1 AND COALESCE(e.is_active,true)=true AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                  UNION ALL
                  SELECT u.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
                         (EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND admin_user_id=u.id)
                          OR EXISTS(SELECT 1 FROM document_request_assignments dra JOIN employees e2 ON e2.id=dra.employee_id WHERE dra.document_request_id=$2 AND e2.user_id=u.id)) AS is_assigned,
-                        'admin'::text AS recipient_type
+                        'admin'::text AS recipient_type,
+                        u.role AS role
                  FROM users u
                  WHERE u.school_id=$1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(u.is_active,true)=true
                  UNION ALL
                  SELECT v.id, u.first_name || ' ' || u.last_name, u.email, NULL::text,
                         EXISTS(SELECT 1 FROM document_request_assignments WHERE document_request_id=$2 AND vendor_id=v.id) AS is_assigned,
-                        'vendor'::text AS recipient_type
+                        'vendor'::text AS recipient_type,
+                        NULL::text AS role
                  FROM vendors v JOIN users u ON u.id=v.user_id
                  WHERE v.school_id=$1 AND COALESCE(v.is_active,true)=true
                  ORDER BY 2",
                 &[&school_id, &rid],
             ).await
         }.map_err(|e|AppError::Database(e.to_string()))?;
-        Ok(rows.into_iter().map(|row|DocumentRecipient{id:row.get(0),name:row.get(1),email:row.get(2),classroom_name:row.get(3),is_assigned:row.get(4),recipient_type:row.get(5)}).collect())
+        Ok(rows.into_iter().map(|row|DocumentRecipient{id:row.get(0),name:row.get(1),email:row.get(2),classroom_name:row.get(3),is_assigned:row.get(4),recipient_type:row.get(5),role:row.get(6)}).collect())
     }
 
     pub async fn revoke_assignment(&self, assignment_id: Uuid, actor_id: Uuid, reason: &str) -> ApiResult<()> {

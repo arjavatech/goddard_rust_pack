@@ -79,6 +79,7 @@ impl EmployeeFormAssignmentDao {
             manual_pdf_uploaded_at: row.try_get("manual_pdf_uploaded_at").ok().flatten(),
             manual_pdf_uploaded_by: row.try_get("manual_pdf_uploaded_by").ok().flatten(),
             approved_form_name: row.try_get("approved_form_name").ok().flatten(),
+            user_role: row.try_get("user_role").ok().flatten(),
         }
     }
 
@@ -433,6 +434,7 @@ impl EmployeeFormAssignmentDao {
                     a.approved_by, a.approved_on, a.notes, a.recent_edit_link, a.recent_pdf_link,
                     u.first_name as employee_first_name, u.last_name as employee_last_name,
                     u.email as employee_email,
+                    a.vendor_id, u.role AS user_role,
                     a.submission_source, a.manual_pdf_storage_key, a.manual_pdf_file_name,
                     a.manual_pdf_content_type, a.manual_pdf_file_size_bytes, a.manual_pdf_uploaded_at, a.manual_pdf_uploaded_by,
                     a.approved_form_name
@@ -472,7 +474,6 @@ impl EmployeeFormAssignmentDao {
             WHERE a.school_id = $1
               AND a.status IN ('in_progress', 'manually_uploaded')
               AND (a.is_active = true OR a.is_active IS NULL)
-              AND a.vendor_id IS NULL
             ORDER BY COALESCE(s.submitted_at, a.updated_at, a.assigned_at) DESC
             "#,
             &[&school_id],
@@ -485,7 +486,7 @@ impl EmployeeFormAssignmentDao {
             employee_last_name: row.get("employee_last_name"), employee_email: row.get("employee_email"),
             submission_source: row.try_get("submission_source").ok(),
             manual_pdf_uploaded_at: row.try_get("manual_pdf_uploaded_at").ok(),
-            assignee_type: { let r: String = row.get("user_role"); if r == "Admin" || r == "SuperAdmin" { "admin".to_string() } else { "employee".to_string() } },
+            assignee_type: { let r: String = row.get("user_role"); match r.as_str() { "Admin" => "admin", "SuperAdmin" => "super_admin", "Owner" => "owner", "Vendor" => "vendor", _ => "employee" }.to_string() },
         }).collect())
     }
 

@@ -128,6 +128,7 @@ pub struct EmployeeFormAssignmentWithTemplate {
     pub manual_pdf_uploaded_at: Option<NaiveDateTime>,
     pub manual_pdf_uploaded_by: Option<String>,
     pub approved_form_name: Option<String>,
+    pub user_role: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

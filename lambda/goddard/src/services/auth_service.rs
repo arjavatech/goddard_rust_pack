@@ -217,6 +217,7 @@ pub struct FilteredUserResponse {
     pub admin_permissions: Option<Vec<String>>,
     pub offer_status: Option<String>,
     pub employee_id: Option<String>,
+    pub vendor_id: Option<String>,
 }
 
 fn email_status_message(status: &str, default_ok: &str) -> String {
@@ -830,6 +831,7 @@ impl AuthService {
                 admin_permissions: None,
                 offer_status: None,
                 employee_id: None,
+                vendor_id: None,
             });
         }
 
@@ -1064,6 +1066,17 @@ impl AuthService {
             None
         };
 
+        let vendor_id = if user.role.to_lowercase() == "vendor" {
+            self.dao
+                .get_vendor_id_for_user(user.id, user.school_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|id| id.to_string())
+        } else {
+            None
+        };
+
         Ok(FilteredUserResponse {
             school_id: user.school_id.to_string(),
             role: user.role,
@@ -1078,6 +1091,7 @@ impl AuthService {
             admin_permissions,
             offer_status: user.offer_status,
             employee_id: user.employee_id.map(|id| id.to_string()),
+            vendor_id,
         })
     }
 

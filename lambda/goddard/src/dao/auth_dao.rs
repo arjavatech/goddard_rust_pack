@@ -695,4 +695,21 @@ impl AuthDao {
             Err(e) => Err(AppError::Database(format!("Failed to update user role: {}", e))),
         }
     }
+
+    pub async fn get_vendor_id_for_user(
+        &self,
+        user_id: Uuid,
+        school_id: Uuid,
+    ) -> ApiResult<Option<Uuid>> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let row = client
+            .query_opt(
+                "SELECT id FROM vendors WHERE user_id = $1 AND school_id = $2",
+                &[&user_id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.map(|r| r.get::<_, Uuid>("id")))
+    }
 }

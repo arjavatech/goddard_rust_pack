@@ -1752,26 +1752,26 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             post(copy_drive_item).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(drive_service)
-        // Owner Management APIs — read (SuperAdmin + Owner), writes (SuperAdmin-only)
+        // Owner Management APIs — read (all admins), writes (SuperAdmin + Owner)
         .route(
             "/owners",
-            get(list_owners).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+            get(list_owners).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
             "/owners/invite",
-            post(invite_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_only)),
+            post(invite_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
             "/owners/resend-invite",
-            post(resend_owner_invite).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_only)),
+            post(resend_owner_invite).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
             "/owners/:id",
-            put(update_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_only)),
+            put(update_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
             "/owners/:id",
-            delete(delete_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_only)),
+            delete(delete_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .with_state(owner_service)
         // Offer Letter APIs

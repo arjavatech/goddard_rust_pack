@@ -139,7 +139,7 @@ impl SurveyDao {
                AND ($2::text IS NULL OR s.status = $2) \
                AND ($3::text IS NULL \
                     OR ($3 = 'parents'   AND s.audience IN ('parents', 'classroom')) \
-                    OR ($3 = 'employees' AND s.audience IN ('employees', 'admins', 'all_staff')) \
+                    OR ($3 = 'employees' AND s.audience IN ('employees', 'admins', 'all_staff', 'admin_leadership', 'owners_only', 'superadmin_only', 'vendors', 'employee_vendors', 'all_staff_full')) \
                     OR ($3 NOT IN ('parents', 'employees') AND s.audience = $3)) \
              ORDER BY s.created_at DESC",
             Self::SURVEY_SELECT
@@ -798,7 +798,7 @@ impl SurveyDao {
                     "SELECT COUNT(DISTINCT u.id)::bigint \
                      FROM users u \
                      WHERE u.school_id = $1 \
-                       AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                       AND u.role = 'Admin' \
                        AND (u.is_active = true OR u.is_active IS NULL)",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;

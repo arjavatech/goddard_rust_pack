@@ -304,6 +304,15 @@ pub struct AssignEmployeeFormToSchoolResponse {
     pub newly_assigned: i64,
 }
 
+#[derive(Debug, Serialize)]
+pub struct AssignStaffFormToSchoolResponse {
+    pub school_id: Uuid,
+    pub employee_form_template_id: Uuid,
+    pub total_active_staff: i64,
+    pub already_assigned: i64,
+    pub newly_assigned: i64,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ReviewEmployeeFormRequest {
     pub assignment_id: Uuid,

@@ -15,7 +15,7 @@ use crate::{
     },
     models::employee::{
         AssignAdminFormRequest, AssignEmployeeFormRequest, AssignEmployeeFormToSchoolRequest, AssignVendorFormRequest,
-        AssignEmployeeFormToSchoolResponse, BulkCreateEmployeesRequest,
+        AssignEmployeeFormToSchoolResponse, AssignStaffFormToSchoolResponse, BulkCreateEmployeesRequest,
         BulkCreateEmployeesResponse, BulkCreatedEmployee, BulkEmployeeFormReminderRequest,
         BulkEmployeeReminderResponse, CreateEmployeeFormTemplateRequest, Employee,
         EmployeeFormAssignment, EmployeeFormAssignmentWithTemplate, EmployeeFormSubmission,
@@ -901,6 +901,32 @@ impl EmployeeService {
             .await?;
 
         Ok(AssignEmployeeFormToSchoolResponse {
+            school_id: req.school_id,
+            employee_form_template_id: req.employee_form_template_id,
+            total_active_staff,
+            already_assigned,
+            newly_assigned,
+        })
+    }
+
+    pub async fn assign_form_to_all_staff(
+        &self,
+        req: AssignEmployeeFormToSchoolRequest,
+        assigned_by: Uuid,
+    ) -> ApiResult<AssignStaffFormToSchoolResponse> {
+        let template = self
+            .employee_form_template_dao
+            .get_template_by_id(req.employee_form_template_id, req.school_id)
+            .await?
+            .ok_or_else(|| AppError::NotFound("Form template not found".to_string()))?;
+        if template.status.as_deref() == Some("inactive") || template.is_active == Some(false) {
+            return Err(AppError::Validation("Cannot assign an inactive form template".to_string()));
+        }
+        let (total_active_staff, already_assigned, newly_assigned) = self
+            .employee_form_assignment_dao
+            .assign_template_to_all_staff(req.school_id, req.employee_form_template_id, assigned_by, req.is_required.unwrap_or(false))
+            .await?;
+        Ok(AssignStaffFormToSchoolResponse {
             school_id: req.school_id,
             employee_form_template_id: req.employee_form_template_id,
             total_active_staff,

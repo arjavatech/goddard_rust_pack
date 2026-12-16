@@ -990,6 +990,66 @@ impl EmployeeFormAssignmentDao {
         Ok((total_active_staff, already_assigned, newly_assigned))
     }
 
+    pub async fn assign_template_to_all_staff(
+        &self,
+        school_id: Uuid,
+        template_id: Uuid,
+        assigned_by: Uuid,
+        is_required: bool,
+    ) -> Result<(i64, i64, i64), AppError> {
+        let mut client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let transaction = client.transaction().await
+            .map_err(|e| AppError::Database(format!("Failed to start transaction: {}", e)))?;
+
+        let emp_total: i64 = transaction.query_one(
+            "SELECT COUNT(*) FROM employees e JOIN users u ON u.id=e.user_id WHERE e.school_id=$1 AND COALESCE(e.is_active,true)=true AND u.role NOT IN ('Admin','Owner','SuperAdmin')",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let admin_total: i64 = transaction.query_one(
+            "SELECT COUNT(*) FROM users WHERE school_id=$1 AND role IN ('Admin','Owner','SuperAdmin') AND COALESCE(is_active,true)=true",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let vendor_total: i64 = transaction.query_one(
+            "SELECT COUNT(*) FROM vendors v JOIN users u ON u.id=v.user_id WHERE v.school_id=$1 AND COALESCE(v.is_active,true)=true AND u.role NOT IN ('Admin','Owner','SuperAdmin')",
+            &[&school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let total_active_staff = emp_total + admin_total + vendor_total;
+
+        let emp_already: i64 = transaction.query_one(
+            "SELECT COUNT(DISTINCT e.id) FROM employees e JOIN users u ON u.id=e.user_id JOIN employee_form_assignments a ON a.employee_id=e.id WHERE e.school_id=$1 AND u.role NOT IN ('Admin','Owner','SuperAdmin') AND a.employee_form_template_id=$2 AND COALESCE(e.is_active,true)=true AND COALESCE(a.is_active,true)=true",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let admin_already: i64 = transaction.query_one(
+            "SELECT COUNT(DISTINCT u.id) FROM users u WHERE u.school_id=$1 AND u.role IN ('Admin','Owner','SuperAdmin') AND COALESCE(u.is_active,true)=true AND EXISTS (SELECT 1 FROM employee_form_assignments a WHERE a.school_id=$1 AND a.employee_form_template_id=$2 AND COALESCE(a.is_active,true)=true AND ((a.user_id=u.id AND a.employee_id IS NULL AND a.vendor_id IS NULL) OR EXISTS (SELECT 1 FROM employees e WHERE e.id=a.employee_id AND e.user_id=u.id) OR EXISTS (SELECT 1 FROM vendors v WHERE v.id=a.vendor_id AND v.user_id=u.id)))",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let vendor_already: i64 = transaction.query_one(
+            "SELECT COUNT(DISTINCT v.id) FROM vendors v JOIN users u ON u.id=v.user_id JOIN employee_form_assignments a ON a.vendor_id=v.id WHERE v.school_id=$1 AND u.role NOT IN ('Admin','Owner','SuperAdmin') AND a.employee_form_template_id=$2 AND COALESCE(v.is_active,true)=true AND COALESCE(a.is_active,true)=true",
+            &[&school_id, &template_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+        let already_assigned = emp_already + admin_already + vendor_already;
+
+        let emp_rows = transaction.query(
+            "INSERT INTO employee_form_assignments (id, school_id, employee_id, user_id, employee_form_template_id, assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at) SELECT gen_random_uuid(), e.school_id, e.id, e.user_id, $2, 'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW() FROM employees e JOIN users u ON u.id=e.user_id WHERE e.school_id=$1 AND COALESCE(e.is_active,true)=true AND u.role NOT IN ('Admin','Owner','SuperAdmin') AND NOT EXISTS (SELECT 1 FROM employee_form_assignments a WHERE a.employee_id=e.id AND a.employee_form_template_id=$2 AND COALESCE(a.is_active,true)=true) ON CONFLICT (employee_id, employee_form_template_id) DO NOTHING RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let admin_rows = transaction.query(
+            "INSERT INTO employee_form_assignments (id, school_id, employee_id, user_id, employee_form_template_id, assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at) SELECT gen_random_uuid(), $1, NULL, u.id, $2, 'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW() FROM users u WHERE u.school_id=$1 AND u.role IN ('Admin','Owner','SuperAdmin') AND COALESCE(u.is_active,true)=true AND NOT EXISTS (SELECT 1 FROM employee_form_assignments a WHERE a.school_id=$1 AND a.employee_form_template_id=$2 AND COALESCE(a.is_active,true)=true AND ((a.user_id=u.id AND a.employee_id IS NULL AND a.vendor_id IS NULL) OR EXISTS (SELECT 1 FROM employees e WHERE e.id=a.employee_id AND e.user_id=u.id) OR EXISTS (SELECT 1 FROM vendors v WHERE v.id=a.vendor_id AND v.user_id=u.id))) ON CONFLICT DO NOTHING RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let vendor_rows = transaction.query(
+            "INSERT INTO employee_form_assignments (id, school_id, vendor_id, user_id, employee_form_template_id, assignment_source, status, is_required, assigned_by, assigned_at, is_active, created_at, updated_at) SELECT gen_random_uuid(), v.school_id, v.id, v.user_id, $2, 'school_default', 'incomplete', $3, $4, NOW(), true, NOW(), NOW() FROM vendors v JOIN users u ON u.id=v.user_id WHERE v.school_id=$1 AND COALESCE(v.is_active,true)=true AND u.role NOT IN ('Admin','Owner','SuperAdmin') AND NOT EXISTS (SELECT 1 FROM employee_form_assignments a WHERE a.vendor_id=v.id AND a.employee_form_template_id=$2 AND COALESCE(a.is_active,true)=true) ON CONFLICT DO NOTHING RETURNING id",
+            &[&school_id, &template_id, &is_required, &assigned_by],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let newly_assigned = emp_rows.len() as i64 + admin_rows.len() as i64 + vendor_rows.len() as i64;
+        transaction.commit().await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok((total_active_staff, already_assigned, newly_assigned))
+    }
+
     pub async fn get_vendor_review_queue(&self, school_id: Uuid) -> Result<Vec<VendorFormReviewQueueItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let rows = client.query(

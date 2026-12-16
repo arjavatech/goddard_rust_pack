@@ -167,7 +167,7 @@ use controllers::{
         vendor_template_pdf_upload_intent, vendor_template_pdf_url,
     },
         taptime_mapping_controller::{
-            attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, proxy_taptime_me, reconcile_users, update_employee_pin,
+            activate_taptime_access, attendance_users, available_taptime_users, create_mapping, database_diagnostics, integration_status, mapping_users, mirror_own_pin, proxy_taptime_me, proxy_taptime_school, reconcile_users, update_employee_pin,
         redeem_pairing_code, setup_status, sync_access, taptime_settings, update_taptime_settings,
     },
 };
@@ -518,6 +518,19 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/taptime/user-mappings",
             post(create_mapping).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+        )
+        .route(
+            "/taptime/school-data/*rest",
+            get(proxy_taptime_school)
+                .post(proxy_taptime_school)
+                .patch(proxy_taptime_school)
+                .delete(proxy_taptime_school)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/taptime/activate-access",
+            post(activate_taptime_access)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(taptime_mapping_service);
 

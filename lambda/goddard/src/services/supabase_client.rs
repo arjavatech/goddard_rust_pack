@@ -278,7 +278,7 @@ impl SupabaseClient {
         let taptime_role = match role {
             "Teacher" | "Employee" => "teacher",
             "Admin" => "admin",
-            "SuperAdmin" => "super_admin",
+            "SuperAdmin" | "Owner" => "super_admin",
             _ => return Err(AppError::Validation("Unsupported TapTime access role".into())),
         };
         let response = self.client

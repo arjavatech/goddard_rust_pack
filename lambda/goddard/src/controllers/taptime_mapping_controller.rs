@@ -1,4 +1,5 @@
 use axum::{
+    body::Bytes,
     extract::{Path, Query, RawQuery, State},
     Extension, Json,
 };
@@ -179,6 +180,49 @@ pub async fn proxy_taptime_me(
     let me_path = format!("/{}", rest);
     let result = service.proxy_me_data(&actor, &me_path, raw_query.as_deref()).await?;
     Ok(Json(result))
+}
+
+pub async fn proxy_taptime_school(
+    State(service): State<Arc<TapTimeMappingService>>,
+    Extension(actor): Extension<AuthContext>,
+    method: axum::http::Method,
+    Path(rest): Path<String>,
+    RawQuery(raw_query): RawQuery,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, AppError> {
+    let path = match raw_query.as_deref() {
+        Some(q) if !q.is_empty() => format!("/v1/integrations/{}?{}", rest, q),
+        _ => format!("/v1/integrations/{}", rest),
+    };
+    let taptime_method = match method.as_str() {
+        "GET" => reqwest::Method::GET,
+        "POST" => reqwest::Method::POST,
+        "PATCH" => reqwest::Method::PATCH,
+        "DELETE" => reqwest::Method::DELETE,
+        _ => return Err(AppError::Validation(format!("Unsupported HTTP method: {}", method))),
+    };
+    let payload = if body.is_empty() {
+        None
+    } else {
+        Some(serde_json::from_slice::<serde_json::Value>(&body)
+            .map_err(|e| AppError::Validation(format!("Invalid JSON body: {e}")))?)
+    };
+    let idempotency = if method != axum::http::Method::GET { Some(Uuid::new_v4()) } else { None };
+    let result = service.proxy_school_data(&actor, taptime_method, &path, payload, idempotency).await?;
+    Ok(Json(result))
+}
+
+#[derive(Serialize)]
+pub struct ActivateAccessResponse {
+    pub status: &'static str,
+}
+
+pub async fn activate_taptime_access(
+    State(service): State<Arc<TapTimeMappingService>>,
+    Extension(actor): Extension<AuthContext>,
+) -> Result<Json<ActivateAccessResponse>, AppError> {
+    service.activate_taptime_access(&actor).await?;
+    Ok(Json(ActivateAccessResponse { status: "ok" }))
 }
 
 /// Stores the local PIN mirror after the browser has received a successful

@@ -489,4 +489,28 @@ impl TapTimeMappingService {
         self.supabase.set_taptime_access_claims(request.goddard_user_id, request.school_id, &user.role).await?;
         Ok(())
     }
+
+    pub async fn proxy_school_data(
+        &self,
+        actor: &AuthContext,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+        idempotency_key: Option<uuid::Uuid>,
+    ) -> ApiResult<serde_json::Value> {
+        self.ensure_enabled(actor.school_id).await?;
+        self.taptime.proxy_admin_request(method, path, actor.school_id, body, idempotency_key).await
+    }
+
+    pub async fn activate_taptime_access(&self, actor: &AuthContext) -> ApiResult<()> {
+        self.ensure_enabled(actor.school_id).await?;
+        let role_str = match actor.role {
+            crate::models::schema::UserRole::Teacher => "Teacher",
+            crate::models::schema::UserRole::Admin => "Admin",
+            crate::models::schema::UserRole::SuperAdmin => "SuperAdmin",
+            crate::models::schema::UserRole::Owner => "Owner",
+            _ => return Err(AppError::Authorization("TapTime access not available for this role".into())),
+        };
+        self.supabase.set_taptime_access_claims(actor.user_id, actor.school_id, role_str).await
+    }
 }

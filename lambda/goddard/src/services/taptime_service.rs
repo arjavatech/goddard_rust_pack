@@ -275,4 +275,15 @@ impl TapTimeService {
         }
         unreachable!()
     }
+
+    pub async fn proxy_admin_request(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        school_id: Uuid,
+        payload: Option<Value>,
+        idempotency_key: Option<Uuid>,
+    ) -> Result<Value, AppError> {
+        self.request_json(method, path, school_id, payload, idempotency_key).await
+    }
 }

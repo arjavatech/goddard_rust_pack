@@ -1,4 +1,4 @@
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use deadpool_postgres::Pool;
 use uuid::Uuid;
 
@@ -15,8 +15,14 @@ impl ConferenceDao {
         Self { pool }
     }
 
-    fn compute_status(conference_date: NaiveDate) -> String {
-        if conference_date >= Utc::now().date_naive() {
+    fn compute_status(conference_date: NaiveDate, booking_close_at: Option<DateTime<Utc>>) -> String {
+        let now = Utc::now();
+        if let Some(close_at) = booking_close_at {
+            if now > close_at {
+                return "expired".to_string();
+            }
+        }
+        if conference_date >= now.date_naive() {
             "active".to_string()
         } else {
             "expired".to_string()
@@ -111,7 +117,7 @@ impl ConferenceDao {
             conference_date,
             image_url: row.get("image_url"),
             booking_close_at: row.get("booking_close_at"),
-            status: Self::compute_status(conference_date),
+            status: Self::compute_status(conference_date, row.get("booking_close_at")),
             classroom_tags,
             total_slots,
             booked_slots,
@@ -175,7 +181,7 @@ impl ConferenceDao {
                 conference_date,
                 image_url: row.get("image_url"),
                 booking_close_at: row.get("booking_close_at"),
-                status: Self::compute_status(conference_date),
+                status: Self::compute_status(conference_date, row.get("booking_close_at")),
                 classroom_tags,
                 total_slots,
                 booked_slots,
@@ -225,7 +231,7 @@ impl ConferenceDao {
             conference_date,
             image_url: row.get("image_url"),
             booking_close_at: row.get("booking_close_at"),
-            status: Self::compute_status(conference_date),
+            status: Self::compute_status(conference_date, row.get("booking_close_at")),
             classroom_tags: classroom_tags.clone(),
             total_slots,
             booked_slots,
@@ -723,7 +729,7 @@ impl ConferenceDao {
                 conference_date,
                 image_url: row.get("image_url"),
                 booking_close_at: row.get("booking_close_at"),
-                status: Self::compute_status(conference_date),
+                status: Self::compute_status(conference_date, row.get("booking_close_at")),
                 classroom_tags,
                 total_slots,
                 booked_slots,
@@ -858,7 +864,7 @@ impl ConferenceDao {
                 conference_date,
                 image_url: row.get("image_url"),
                 booking_close_at: row.get("booking_close_at"),
-                status: Self::compute_status(conference_date),
+                status: Self::compute_status(conference_date, row.get("booking_close_at")),
                 classroom_tags: vec![],
                 total_slots,
                 booked_slots,

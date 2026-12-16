@@ -272,6 +272,22 @@ impl ConferenceService {
         req: BookSlotRequest,
         auth: &AuthContext,
     ) -> ApiResult<BookingListItem> {
+        // Check booking deadline before accepting the booking
+        if let Some(conf) = self.dao.get_conference_detail(req.conference_id).await? {
+            if let Some(close_at) = conf.conference.booking_close_at {
+                if Utc::now() > close_at {
+                    return Err(AppError::Validation(
+                        "Booking deadline has passed for this conference.".to_string(),
+                    ));
+                }
+            }
+            if conf.conference.conference_date < Utc::now().date_naive() {
+                return Err(AppError::Validation(
+                    "This conference has already taken place.".to_string(),
+                ));
+            }
+        }
+
         // Get classroom_id from slot
         let classroom_id = self.dao.get_slot_classroom(req.slot_id).await?;
 
@@ -327,6 +343,24 @@ impl ConferenceService {
         req: UpdateBookingRequest,
         auth: &AuthContext,
     ) -> ApiResult<BookingListItem> {
+        // Check booking deadline before allowing slot change
+        if let Some(existing) = self.dao.get_booking_detail(booking_id).await? {
+            if let Some(conf) = self.dao.get_conference_detail(existing.conference_id).await? {
+                if let Some(close_at) = conf.conference.booking_close_at {
+                    if Utc::now() > close_at {
+                        return Err(AppError::Validation(
+                            "Booking deadline has passed for this conference.".to_string(),
+                        ));
+                    }
+                }
+                if conf.conference.conference_date < Utc::now().date_naive() {
+                    return Err(AppError::Validation(
+                        "This conference has already taken place.".to_string(),
+                    ));
+                }
+            }
+        }
+
         let (capacity, booked_count) = self.dao.check_slot_capacity(req.slot_id).await?;
         if booked_count >= capacity as i64 {
             return Err(AppError::Conflict("The selected slot is fully booked. Please choose another.".to_string()));

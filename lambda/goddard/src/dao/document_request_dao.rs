@@ -54,9 +54,25 @@ impl DocumentRequestDao {
         } else if target_scope == "all" {
             transaction.execute(
                 "INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at)
-                 SELECT $1, e.school_id, e.id, $2, $2, $2 FROM employees e WHERE e.school_id=$3 AND e.is_active=true
+                 SELECT $1, e.school_id, e.id, $2, $2, $2 FROM employees e JOIN users u ON u.id=e.user_id
+                 WHERE e.school_id=$3 AND e.is_active=true AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
                  AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id)
                  ON CONFLICT (document_request_id, employee_id) DO NOTHING",
+                &[&request_id, &local_now, &school_id]
+            ).await.map_err(|e| AppError::Database(e.to_string()))?;
+            transaction.execute(
+                "INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at)
+                 SELECT $1, $3, u.id, $2, $2, $2 FROM users u
+                 WHERE u.school_id=$3 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(u.is_active,true)=true
+                 AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra JOIN employees e ON e.id=dra.employee_id WHERE dra.document_request_id=$1 AND e.user_id=u.id)
+                 ON CONFLICT DO NOTHING",
+                &[&request_id, &local_now, &school_id]
+            ).await.map_err(|e| AppError::Database(e.to_string()))?;
+            transaction.execute(
+                "INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at)
+                 SELECT $1, $3, v.id, $2, $2, $2 FROM vendors v
+                 WHERE v.school_id=$3 AND COALESCE(v.is_active,true)=true
+                 ON CONFLICT (document_request_id, vendor_id) WHERE vendor_id IS NOT NULL DO NOTHING",
                 &[&request_id, &local_now, &school_id]
             ).await.map_err(|e| AppError::Database(e.to_string()))?;
         }
@@ -82,6 +98,19 @@ impl DocumentRequestDao {
                 client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, employee_id, assigned_at, created_at, updated_at) SELECT $1,$2,e.id,$3,$3,$3 FROM employees e WHERE e.id=$4 AND e.school_id=$2 AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra WHERE dra.document_request_id=$1 AND dra.admin_user_id=e.user_id) ON CONFLICT (document_request_id, employee_id) DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
                 client.execute("INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) SELECT $1,$2,u.id,$3,$3,$3 FROM users u WHERE u.id=$4 AND u.school_id=$2 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra JOIN employees e ON e.id=dra.employee_id WHERE dra.document_request_id=$1 AND e.user_id=u.id) ON CONFLICT DO NOTHING", &[&request_id,&school_id,&now,id]).await.map_err(|e| AppError::Database(e.to_string()))?;
             }
+        }
+        Ok(())
+    }
+
+    pub async fn create_vendor_assignments(&self, request_id: Uuid, school_id: Uuid, vendor_ids: &[Uuid]) -> ApiResult<()> {
+        if vendor_ids.is_empty() { return Ok(()); }
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let now = Self::local_now(&client, school_id).await?;
+        for id in vendor_ids {
+            client.execute(
+                "INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at) SELECT $1,$2,v.id,$3,$3,$3 FROM vendors v WHERE v.id=$4 AND v.school_id=$2 ON CONFLICT (document_request_id, vendor_id) WHERE vendor_id IS NOT NULL DO NOTHING",
+                &[&request_id, &school_id, &now, id]
+            ).await.map_err(|e| AppError::Database(e.to_string()))?;
         }
         Ok(())
     }
@@ -232,7 +261,11 @@ impl DocumentRequestDao {
                     "INSERT INTO document_request_assignments (document_request_id, school_id, admin_user_id, assigned_at, created_at, updated_at) SELECT $1, $3, u.id, $2, $2, $2 FROM users u WHERE u.school_id=$3 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND COALESCE(u.is_active,true)=true AND NOT EXISTS (SELECT 1 FROM document_request_assignments dra JOIN employees e ON e.id=dra.employee_id WHERE dra.document_request_id=$1 AND e.user_id=u.id) ON CONFLICT DO NOTHING",
                     &[&request_id, &now, &school_id]
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
-                emp_count + admin_count
+                let vendor_count = client.execute(
+                    "INSERT INTO document_request_assignments (document_request_id, school_id, vendor_id, assigned_at, created_at, updated_at) SELECT $1, $3, v.id, $2, $2, $2 FROM vendors v WHERE v.school_id=$3 AND COALESCE(v.is_active,true)=true ON CONFLICT (document_request_id, vendor_id) WHERE vendor_id IS NOT NULL DO NOTHING",
+                    &[&request_id, &now, &school_id]
+                ).await.map_err(|e| AppError::Database(e.to_string()))?;
+                emp_count + admin_count + vendor_count
             }
         } else {
             let mut count = 0u64;

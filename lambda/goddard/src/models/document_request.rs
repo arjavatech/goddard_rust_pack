@@ -15,6 +15,7 @@ pub struct CreateDocumentRequest {
     pub target: String,
     pub child_ids: Option<Vec<Uuid>>,
     pub employee_ids: Option<Vec<Uuid>>,
+    pub admin_user_ids: Option<Vec<Uuid>>,
     pub vendor_ids: Option<Vec<Uuid>>,
 }
 

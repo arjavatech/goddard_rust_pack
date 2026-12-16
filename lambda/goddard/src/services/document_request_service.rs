@@ -11,13 +11,32 @@ impl DocumentRequestService {
         if !matches!(request.audience.as_str(), "student" | "employee") || !matches!(request.target.as_str(), "all" | "selected") { return Err(AppError::Validation("audience must be student/employee and target must be all/selected".into())); }
         if request.document_name.trim().is_empty() { return Err(AppError::Validation("Document name is required".into())); }
         if request.target == "selected" {
-            let ids = if request.audience == "student" { request.child_ids.as_deref().unwrap_or(&[]) } else { request.employee_ids.as_deref().unwrap_or(&[]) };
-            if ids.is_empty() { return Err(AppError::Validation("Select at least one recipient".into())); }
+            let any = if request.audience == "student" {
+                !request.child_ids.as_deref().unwrap_or(&[]).is_empty()
+            } else {
+                !request.employee_ids.as_deref().unwrap_or(&[]).is_empty()
+                    || !request.admin_user_ids.as_deref().unwrap_or(&[]).is_empty()
+                    || !request.vendor_ids.as_deref().unwrap_or(&[]).is_empty()
+            };
+            if !any { return Err(AppError::Validation("Select at least one recipient".into())); }
         }
         let summary = self.dao.create_request(&request, actor).await?;
         if request.target == "selected" {
-            let ids = if request.audience == "student" { request.child_ids.as_deref().unwrap_or(&[]) } else { request.employee_ids.as_deref().unwrap_or(&[]) };
-            self.dao.create_selected_assignments(summary.id, &request.audience, ids).await?;
+            if request.audience == "student" {
+                let ids = request.child_ids.as_deref().unwrap_or(&[]);
+                self.dao.create_selected_assignments(summary.id, "student", ids).await?;
+            } else {
+                let emp_ids = request.employee_ids.as_deref().unwrap_or(&[]);
+                let admin_ids = request.admin_user_ids.as_deref().unwrap_or(&[]);
+                let all_staff: Vec<Uuid> = [emp_ids, admin_ids].concat();
+                if !all_staff.is_empty() {
+                    self.dao.create_selected_assignments(summary.id, "employee", &all_staff).await?;
+                }
+                let vendor_ids = request.vendor_ids.as_deref().unwrap_or(&[]);
+                if !vendor_ids.is_empty() {
+                    self.dao.create_vendor_assignments(summary.id, request.school_id, vendor_ids).await?;
+                }
+            }
         }
         self.dao.get_request_summary(summary.id).await
     }

@@ -829,9 +829,10 @@ impl StudentFormAssignmentService {
     }
 
     pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> Result<(), AppError> {
-        let owner_user_id = self.dao.get_assignment_user_id(id, school_id).await?;
-        match owner_user_id {
-            Some(uid) if uid == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
+        let owner_ids = self.dao.get_assignment_user_id(id, school_id).await?;
+        match owner_ids {
+            Some((primary, _)) if primary == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
+            Some((_, Some(secondary))) if secondary == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
             _ => Err(AppError::Authorization("You can only update secure flag on your own assignments".to_string())),
         }
     }

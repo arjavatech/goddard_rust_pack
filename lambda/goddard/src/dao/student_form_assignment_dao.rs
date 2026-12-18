@@ -1498,13 +1498,17 @@ impl StudentFormAssignmentDao {
         Ok(row.map(|r| r.try_get::<_, bool>("is_secure").unwrap_or(false)).unwrap_or(false))
     }
 
-    pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, crate::error::AppError> {
+    pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<(Uuid, Option<Uuid>)>, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let row = client.query_opt(
-            "SELECT u.auth_user_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN users u ON u.id = ch.parent_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
+            "SELECT ch.parent_id, ch.secondary_parent_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
             &[&id, &school_id],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
-        Ok(row.and_then(|r| r.try_get::<_, Uuid>("auth_user_id").ok()))
+        Ok(row.and_then(|r| {
+            let parent_id = r.try_get::<_, Uuid>("parent_id").ok()?;
+            let secondary_parent_id = r.try_get::<_, Option<Uuid>>("secondary_parent_id").ok().flatten();
+            Some((parent_id, secondary_parent_id))
+        }))
     }
 
     pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, crate::error::AppError> {

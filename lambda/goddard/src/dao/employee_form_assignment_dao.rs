@@ -1180,10 +1180,10 @@ impl EmployeeFormAssignmentDao {
     pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let row = client.query_opt(
-            "SELECT u.auth_user_id FROM employee_form_assignments efa JOIN users u ON u.id = efa.user_id WHERE efa.id = $1 AND efa.school_id = $2",
+            "SELECT user_id FROM employee_form_assignments WHERE id = $1 AND school_id = $2",
             &[&id, &school_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(row.and_then(|r| r.try_get::<_, Uuid>("auth_user_id").ok()))
+        Ok(row.and_then(|r| r.try_get::<_, Uuid>("user_id").ok()))
     }
 
     pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, AppError> {

@@ -34,6 +34,7 @@ pub struct StudentFormAssignment {
     pub manual_pdf_uploaded_by: Option<String>,
     pub form_academic_year: Option<String>,
     pub approved_form_name: Option<String>,
+    pub is_secure: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -80,6 +81,7 @@ pub struct StudentFormAssignmentResponse {
     pub manual_pdf_uploaded_by: Option<String>,
     pub form_academic_year: Option<String>,
     pub approved_form_name: Option<String>,
+    pub is_secure: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -122,6 +124,7 @@ impl From<StudentFormAssignment> for StudentFormAssignmentResponse {
             manual_pdf_uploaded_by: assignment.manual_pdf_uploaded_by,
             form_academic_year: assignment.form_academic_year,
             approved_form_name: assignment.approved_form_name,
+            is_secure: assignment.is_secure,
         }
     }
 }

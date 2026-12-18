@@ -632,6 +632,7 @@ impl StudentFormAssignmentDao {
             manual_pdf_uploaded_by: row.try_get("manual_pdf_uploaded_by").ok().flatten(),
             form_academic_year: row.try_get("form_academic_year").ok().flatten(),
             approved_form_name: row.try_get("approved_form_name").ok().flatten(),
+            is_secure: row.try_get("is_secure").unwrap_or(false),
         };
 
         Ok(assignment)

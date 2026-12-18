@@ -26,11 +26,10 @@ impl DocumentRequestDao {
         if exists {
             return Err(AppError::Conflict("A document request with this name already exists for this audience".to_string()));
         }
-        let is_secure = request.is_secure.unwrap_or(false);
         let row = transaction.query_one(
-            "INSERT INTO document_requests (school_id, audience, target_scope, document_name, instructions, due_date, validity_period_value, validity_period_unit, expiry_reminder_days, is_secure, status, created_by, created_at, updated_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'draft',$11,$12,$12) RETURNING id",
-            &[&request.school_id, &request.audience, &request.target, &request.document_name, &request.instructions, &request.due_date, &request.validity_period_value, &request.validity_period_unit, &request.expiry_reminder_days, &is_secure, &actor_id, &local_now]
+            "INSERT INTO document_requests (school_id, audience, target_scope, document_name, instructions, due_date, validity_period_value, validity_period_unit, expiry_reminder_days, status, created_by, created_at, updated_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',$10,$11,$11) RETURNING id",
+            &[&request.school_id, &request.audience, &request.target, &request.document_name, &request.instructions, &request.due_date, &request.validity_period_value, &request.validity_period_unit, &request.expiry_reminder_days, &actor_id, &local_now]
         ).await.map_err(|e| AppError::Database(format!("Failed to create document request: {}", e)))?;
         let request_id: Uuid = row.get(0);
         transaction.execute("INSERT INTO document_audit_events (school_id, document_request_id, event_type, actor_id, created_at) VALUES ($1,$2,'created',$3,$4)", &[&request.school_id, &request_id, &actor_id, &local_now]).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -116,19 +115,18 @@ impl DocumentRequestDao {
         Ok(())
     }
 
-    pub async fn list_requests(&self, query: &DocumentRequestQuery, is_elevated: bool) -> ApiResult<Vec<DocumentRequestSummary>> {
+    pub async fn list_requests(&self, query: &DocumentRequestQuery, _is_elevated: bool) -> ApiResult<Vec<DocumentRequestSummary>> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let rows = client.query(
             "SELECT r.id,r.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,r.published_at,
                     COUNT(a.id) FILTER (WHERE a.status='submitted'), COUNT(a.id) FILTER (WHERE a.status='pending'),
                     COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id),
-                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days, r.is_secure
+                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days
              FROM document_requests r LEFT JOIN document_request_assignments a ON a.document_request_id=r.id
              WHERE r.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::text IS NULL OR r.status=$3)
                AND ($4::text IS NULL OR r.document_name ILIKE '%' || $4 || '%')
-               AND (r.is_secure = false OR $5 = true)
              GROUP BY r.id ORDER BY r.created_at DESC",
-            &[&query.school_id, &query.audience, &query.status, &query.search, &is_elevated]
+            &[&query.school_id, &query.audience, &query.status, &query.search]
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(Self::summary).collect())
     }
@@ -231,8 +229,8 @@ impl DocumentRequestDao {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         if body.document_name.trim().is_empty() { return Err(AppError::Validation("Document name is required".into())); }
         let affected = client.execute(
-            "UPDATE document_requests SET document_name=$3, instructions=$4, due_date=$5, validity_period_value=COALESCE($6,validity_period_value), validity_period_unit=COALESCE($7,validity_period_unit), expiry_reminder_days=COALESCE($8,expiry_reminder_days), is_secure=COALESCE($9,is_secure), updated_at=NOW() WHERE id=$1 AND school_id=$2",
-            &[&id, &body.school_id, &body.document_name, &body.instructions, &body.due_date, &body.validity_period_value, &body.validity_period_unit, &body.expiry_reminder_days, &body.is_secure]
+            "UPDATE document_requests SET document_name=$3, instructions=$4, due_date=$5, validity_period_value=COALESCE($6,validity_period_value), validity_period_unit=COALESCE($7,validity_period_unit), expiry_reminder_days=COALESCE($8,expiry_reminder_days), updated_at=NOW() WHERE id=$1 AND school_id=$2",
+            &[&id, &body.school_id, &body.document_name, &body.instructions, &body.due_date, &body.validity_period_value, &body.validity_period_unit, &body.expiry_reminder_days]
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         if affected == 0 { return Err(AppError::NotFound("Document request not found".into())); }
         self.get_request_summary(id).await
@@ -313,7 +311,7 @@ impl DocumentRequestDao {
             "SELECT r.id,r.school_id,r.audience,r.document_name,r.instructions,r.due_date,r.status,r.published_at,
                     COUNT(a.id) FILTER (WHERE a.status='submitted'), COUNT(a.id) FILTER (WHERE a.status='pending'),
                     COUNT(a.id) FILTER (WHERE a.status='approved'), COUNT(a.id) FILTER (WHERE a.status='rejected'), COUNT(a.id),
-                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days, r.is_secure
+                    r.validity_period_value, r.validity_period_unit, r.expiry_reminder_days
              FROM document_requests r LEFT JOIN document_request_assignments a ON a.document_request_id=r.id WHERE r.id=$1 GROUP BY r.id", &[&request_id]
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(Self::summary(&row))
@@ -324,7 +322,7 @@ impl DocumentRequestDao {
         validity_period_value: row.try_get(13).ok().flatten(),
         validity_period_unit: row.try_get(14).ok().flatten(),
         expiry_reminder_days: row.try_get(15).ok().flatten(),
-        is_secure: row.try_get(16).unwrap_or(false),
+        is_secure: false,
     }}
 
     pub async fn list_assignments(&self, query: &DocumentAssignmentQuery, recipient_user_id: Option<Uuid>, submitted_only: bool, is_elevated: bool) -> ApiResult<PagedDocumentAssignments> {

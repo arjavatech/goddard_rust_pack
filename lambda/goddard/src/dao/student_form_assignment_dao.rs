@@ -1501,10 +1501,10 @@ impl StudentFormAssignmentDao {
     pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let row = client.query_opt(
-            "SELECT ch.parent_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN enrollments e ON e.id = sfa.enrollment_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
+            "SELECT u.auth_user_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN users u ON u.id = ch.parent_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
             &[&id, &school_id],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
-        Ok(row.and_then(|r| r.try_get::<_, Uuid>("parent_id").ok()))
+        Ok(row.and_then(|r| r.try_get::<_, Uuid>("auth_user_id").ok()))
     }
 
     pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, crate::error::AppError> {

@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use axum::{
     middleware as axum_middleware,
     routing::{delete, get, patch, post, put},

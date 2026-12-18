@@ -13,6 +13,7 @@ use futures::stream::StreamExt;
 
 use crate::error::error_types::AppError;
 use crate::middleware::auth::{check_permission_admin_or_superadmin, AuthContext};
+use crate::models::schema::UserRole;
 use crate::utils::ValidationUtils;
 use crate::models::document_request::{
     CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
@@ -31,6 +32,8 @@ use crate::models::employee::{
     ListEmployeeFormsByTemplateQuery, EmployeeFormAssignmentDetailItem, SchoolMembersQuery,
     HardDeleteEmployeeFormAssignmentRequest,
     BulkDeleteEmployeeFormAssignmentRequest,
+    UpdateEmployeeAssignmentSecureRequest,
+    BulkEmployeeSecureRequest, BulkEmployeeSecureResponse,
 };
 use crate::models::offer_letter::OfferLetterInviteRequest;
 use crate::models::form_review_queue::{EmployeeFormReviewQueueItem, FormReviewQueueQuery};
@@ -461,7 +464,8 @@ pub async fn get_employee_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    let items: Vec<EmployeeFormReviewQueueItem> = svc.get_review_queue(&query).await?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let items: Vec<EmployeeFormReviewQueueItem> = svc.get_review_queue(&query, is_elevated).await?;
     Ok((StatusCode::OK, Json(items)))
 }
 
@@ -481,7 +485,8 @@ pub async fn bulk_review_employee_form_assignments(
     Json(request): Json<BulkReviewEmployeeFormAssignmentRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &request.school_id)?;
-    let result = svc.bulk_review_employee_form_assignments(request, auth.user_id).await?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let result = svc.bulk_review_employee_form_assignments(request, auth.user_id, is_elevated).await?;
     Ok((StatusCode::OK, Json(result)))
 }
 
@@ -505,7 +510,8 @@ pub async fn bulk_delete_employee_form_assignments(
     Json(request): Json<BulkDeleteEmployeeFormAssignmentRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &request.school_id)?;
-    let result = svc.bulk_delete_employee_form_assignments(request).await?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let result = svc.bulk_delete_employee_form_assignments(request, is_elevated).await?;
     Ok((StatusCode::OK, Json(result)))
 }
 
@@ -635,6 +641,10 @@ pub async fn get_employee_manual_pdf_url(
 ) -> Result<Json<FileAccessResponse>, AppError> {
     let id = ValidationUtils::validate_uuid(&id_str)?;
     check_permission_school_access(&auth, &q.school_id)?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    if !is_elevated && svc.get_assignment_is_secure(id, q.school_id).await? {
+        return Err(AppError::Authorization("Access to this secure assignment is restricted".to_string()));
+    }
     let url = svc.get_employee_manual_pdf_access_url(id, q.school_id).await?;
     Ok(Json(FileAccessResponse { url, expires_in_seconds: 300 }))
 }
@@ -703,7 +713,8 @@ pub async fn list_employee_form_assignments_by_template(
     Query(q): Query<ListEmployeeFormsByTemplateQuery>,
 ) -> Result<Json<Vec<EmployeeFormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    Ok(Json(svc.list_form_assignments_by_template(&q).await?))
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    Ok(Json(svc.list_form_assignments_by_template(&q, is_elevated).await?))
 }
 
 pub async fn get_school_members(
@@ -724,4 +735,43 @@ pub async fn hard_delete_employee_form_assignment(
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
     svc.hard_delete_form_assignment(id, body, &auth).await?;
     Ok((StatusCode::OK, Json(serde_json::json!({ "message": "Assignment removed successfully" }))))
+}
+
+pub async fn update_teacher_assignment_secure(
+    State(svc): State<Arc<EmployeeService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<UpdateEmployeeAssignmentSecureRequest>,
+) -> Result<StatusCode, AppError> {
+    check_permission_admin_or_superadmin(&auth, &body.school_id)?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    if !is_elevated {
+        return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
+    }
+    svc.update_assignment_secure(id, body.school_id, body.is_secure).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn update_teacher_assignment_secure_self(
+    State(svc): State<Arc<EmployeeService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<UpdateEmployeeAssignmentSecureRequest>,
+) -> Result<StatusCode, AppError> {
+    svc.update_assignment_secure_self(id, body.school_id, body.is_secure, &auth).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn bulk_secure_teacher_assignments(
+    State(svc): State<Arc<EmployeeService>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(body): Json<BulkEmployeeSecureRequest>,
+) -> Result<Json<BulkEmployeeSecureResponse>, AppError> {
+    check_permission_admin_or_superadmin(&auth, &body.school_id)?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    if !is_elevated {
+        return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
+    }
+    let updated_count = svc.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure).await?;
+    Ok(Json(BulkEmployeeSecureResponse { updated_count }))
 }

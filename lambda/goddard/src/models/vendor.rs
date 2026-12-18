@@ -254,6 +254,7 @@ pub struct CreateVendorFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -267,6 +268,7 @@ pub struct UpdateVendorFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -594,6 +596,7 @@ impl From<CreateVendorFormTemplateRequest> for CreateEmployeeFormTemplateRequest
             status: v.status,
             is_required: v.is_required,
             display_order: v.display_order,
+            is_secure: v.is_secure,
             applicable_roles: Some(vec!["vendor".to_string()]),
         }
     }
@@ -611,6 +614,7 @@ impl From<UpdateVendorFormTemplateRequest> for UpdateEmployeeFormTemplateRequest
             status: v.status,
             is_required: v.is_required,
             display_order: v.display_order,
+            is_secure: v.is_secure,
         }
     }
 }

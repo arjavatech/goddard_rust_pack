@@ -19,6 +19,7 @@ pub struct FormTemplate {
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
     pub is_active: Option<bool>,
+    pub is_secure: bool,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
 }
@@ -30,6 +31,7 @@ pub struct CreateFormTemplateRequest {
     pub fillout_form_id: Option<String>,
     pub due_date: Option<NaiveDate>,
     pub status: Option<String>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -43,6 +45,7 @@ pub struct UpdateFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +68,7 @@ pub struct FormTemplateResponse {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: bool,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
 }
@@ -83,6 +87,7 @@ pub struct FormTemplateListResponse {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: bool,
     pub created_at: Option<NaiveDateTime>,
 }
 
@@ -108,6 +113,7 @@ impl From<FormTemplate> for FormTemplateResponse {
             status: form_template.status,
             is_required: form_template.is_required,
             display_order: form_template.display_order,
+            is_secure: form_template.is_secure,
             created_at: form_template.created_at,
             updated_at: form_template.updated_at,
         }
@@ -129,6 +135,7 @@ impl From<FormTemplate> for FormTemplateListResponse {
             status: form_template.status,
             is_required: form_template.is_required,
             display_order: form_template.display_order,
+            is_secure: form_template.is_secure,
             created_at: form_template.created_at,
         }
     }

@@ -118,12 +118,12 @@ impl StudentFormAssignmentDao {
             .collect()
     }
 
-    pub async fn get_review_queue(&self, school_id: Uuid) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
+    pub async fn get_review_queue(&self, school_id: Uuid, is_elevated: bool) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
             SELECT sfa.id AS assignment_id, sfa.school_id, sfa.enrollment_id, sfa.child_id,
-                   sfa.form_template_id, ft.form_name, ft.fillout_form_id, sfa.status,
+                   sfa.form_template_id, ft.form_name, ft.fillout_form_id, sfa.is_secure, sfa.status,
                    COALESCE(fs.submitted_at, sfa.updated_at, sfa.assigned_at) AS submitted_at,
                    COALESCE(fs.edit_link, sfa.recent_edit_link) AS recent_edit_link,
                    COALESCE(fs.pdf_link, sfa.recent_pdf_link) AS recent_pdf_link,
@@ -148,16 +148,18 @@ impl StudentFormAssignmentDao {
             WHERE sfa.school_id = $1
               AND sfa.status IN ('in_progress', 'manually_uploaded')
               AND (sfa.is_active = true OR sfa.is_active IS NULL)
+              AND (sfa.is_secure = false OR $2 = true)
             ORDER BY COALESCE(fs.submitted_at, sfa.updated_at, sfa.assigned_at) DESC
             "#,
-            &[&school_id],
+            &[&school_id, &is_elevated],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
         Ok(rows.into_iter().map(|row| StudentFormReviewQueueItem {
             assignment_id: row.get("assignment_id"), school_id: row.get("school_id"),
             enrollment_id: row.get("enrollment_id"), child_id: row.get("child_id"),
             form_template_id: row.get("form_template_id"), form_name: row.get("form_name"),
-            fillout_form_id: row.get("fillout_form_id"), status: row.get("status"),
+            fillout_form_id: row.get("fillout_form_id"), is_secure: row.try_get("is_secure").unwrap_or(false),
+            status: row.get("status"),
             submitted_at: row.get("submitted_at"), recent_edit_link: row.get("recent_edit_link"),
             recent_pdf_link: row.get("recent_pdf_link"), student_first_name: row.get("student_first_name"),
             student_last_name: row.get("student_last_name"), parent_first_name: row.get("parent_first_name"),
@@ -1434,7 +1436,7 @@ impl StudentFormAssignmentDao {
         self.row_to_student_form_assignment(row)
     }
 
-    pub async fn list_by_template(&self, q: &ListByTemplateQuery) -> Result<Vec<FormAssignmentDetailItem>, crate::error::AppError> {
+    pub async fn list_by_template(&self, q: &ListByTemplateQuery, is_elevated: bool) -> Result<Vec<FormAssignmentDetailItem>, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
@@ -1445,7 +1447,8 @@ impl StudentFormAssignmentDao {
                    parent.first_name || ' ' || parent.last_name AS parent_name,
                    parent.email AS parent_email,
                    cl.name AS classroom_name,
-                   sfa.assigned_at
+                   sfa.assigned_at,
+                   sfa.is_secure
             FROM student_form_assignments sfa
             JOIN form_templates ft ON ft.id = sfa.form_template_id
             JOIN children c ON c.id = sfa.child_id
@@ -1457,9 +1460,10 @@ impl StudentFormAssignmentDao {
               AND ($3::text IS NULL OR sfa.status::text = $3)
               AND ($4::text IS NULL OR (c.first_name || ' ' || c.last_name) ILIKE '%' || $4 || '%')
               AND (sfa.is_active = true OR sfa.is_active IS NULL)
+              AND (sfa.is_secure = false OR $5 = true)
             ORDER BY sfa.assigned_at DESC
             "#,
-            &[&q.school_id, &q.form_template_id, &q.status, &q.search],
+            &[&q.school_id, &q.form_template_id, &q.status, &q.search, &is_elevated],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(|row| FormAssignmentDetailItem {
             id: row.get("id"),
@@ -1473,13 +1477,51 @@ impl StudentFormAssignmentDao {
             parent_email: row.get("parent_email"),
             classroom_name: row.get("classroom_name"),
             assigned_at: row.get("assigned_at"),
+            is_secure: row.try_get("is_secure").unwrap_or(false),
         }).collect())
+    }
+
+    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        client.execute(
+            "UPDATE student_form_assignments SET is_secure = $1 WHERE id = $2 AND school_id = $3",
+            &[&is_secure, &id, &school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn get_assignment_is_secure(&self, id: Uuid, school_id: Uuid) -> Result<bool, crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT is_secure FROM student_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&id, &school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(row.map(|r| r.try_get::<_, bool>("is_secure").unwrap_or(false)).unwrap_or(false))
+    }
+
+    pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT e.parent_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN enrollments e ON e.id = sfa.enrollment_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
+            &[&id, &school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(row.and_then(|r| r.try_get::<_, Uuid>("parent_id").ok()))
+    }
+
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let n = client.execute(
+            "UPDATE student_form_assignments SET is_secure = $1 WHERE id = ANY($2) AND school_id = $3",
+            &[&is_secure, &assignment_ids, &school_id],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(n)
     }
 
     pub async fn bulk_review_student_form_assignments(
         &self,
         request: &crate::models::student_form_assignment_review::BulkReviewStudentFormAssignmentRequest,
         approved_by: uuid::Uuid,
+        is_elevated: bool,
     ) -> Result<u64, crate::error::AppError> {
         let status_str = match request.status {
             StudentFormAssignmentStatus::Approved => "approved",
@@ -1502,17 +1544,17 @@ impl StudentFormAssignmentDao {
                          'Unknown'\
                      ) \
                      || CASE WHEN $6 IS NOT NULL THEN ' - ' || $6::text ELSE '' END \
-             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete'";
+             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete' AND (is_secure = false OR $8 = true)";
         let sql_reject =
             "UPDATE student_form_assignments \
              SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
                  form_academic_year=COALESCE($6,form_academic_year) \
-             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete'";
+             WHERE id=ANY($5) AND school_id=$7 AND status <> 'incomplete' AND (is_secure = false OR $8 = true)";
         let sql = if status_str == "approved" { sql_approve } else { sql_reject };
         let n = client.execute(sql,
             &[&status_str, &request.notes, &approved_by, &now,
               &request.assignment_ids, &request.form_academic_year,
-              &request.school_id],
+              &request.school_id, &is_elevated],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(n)
     }
@@ -1540,5 +1582,14 @@ impl StudentFormAssignmentDao {
             .map_err(|e| AppError::Database(format!("Failed to commit transaction: {}", e)))?;
 
         Ok(n)
+    }
+
+    pub async fn has_any_secure(&self, assignment_ids: &[Uuid]) -> Result<bool, crate::error::AppError> {
+        let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT 1 FROM student_form_assignments WHERE id = ANY($1) AND is_secure = true LIMIT 1",
+            &[&assignment_ids],
+        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        Ok(row.is_some())
     }
 }

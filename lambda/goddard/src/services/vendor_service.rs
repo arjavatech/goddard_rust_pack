@@ -1093,7 +1093,7 @@ impl VendorService {
 
     pub async fn list_form_assignments_by_template(&self, q: &ListVendorFormsByTemplateQuery) -> ApiResult<Vec<VendorFormAssignmentDetailItem>> {
         let emp_q: crate::models::employee::ListEmployeeFormsByTemplateQuery = q.clone().into();
-        self.employee_form_assignment_dao.list_by_template(&emp_q).await
+        self.employee_form_assignment_dao.list_by_template(&emp_q, false).await
             .map(|v| v.into_iter().map(Into::into).collect())
     }
 

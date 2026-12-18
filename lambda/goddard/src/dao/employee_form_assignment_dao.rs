@@ -80,6 +80,7 @@ impl EmployeeFormAssignmentDao {
             manual_pdf_uploaded_by: row.try_get("manual_pdf_uploaded_by").ok().flatten(),
             approved_form_name: row.try_get("approved_form_name").ok().flatten(),
             user_role: row.try_get("user_role").ok().flatten(),
+            is_secure: row.try_get("is_secure").unwrap_or(false),
         }
     }
 
@@ -429,7 +430,7 @@ impl EmployeeFormAssignmentDao {
 
         let rows = client.query(
             "SELECT a.id, a.school_id, a.employee_id, a.user_id, a.employee_form_template_id,
-                    t.form_name, t.fillout_form_id, t.due_date,
+                    t.form_name, t.fillout_form_id, t.due_date, a.is_secure,
                     a.assignment_source, a.status, a.is_required, a.assigned_by, a.assigned_at,
                     a.approved_by, a.approved_on, a.notes, a.recent_edit_link, a.recent_pdf_link,
                     u.first_name as employee_first_name, u.last_name as employee_last_name,
@@ -449,12 +450,12 @@ impl EmployeeFormAssignmentDao {
         Ok(rows.iter().map(Self::row_to_assignment_with_template).collect())
     }
 
-    pub async fn get_review_queue(&self, school_id: Uuid) -> Result<Vec<EmployeeFormReviewQueueItem>, AppError> {
+    pub async fn get_review_queue(&self, school_id: Uuid, is_elevated: bool) -> Result<Vec<EmployeeFormReviewQueueItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let rows = client.query(
             r#"
             SELECT a.id AS assignment_id, a.school_id, a.employee_id, a.employee_form_template_id AS form_template_id,
-                   t.form_name, t.fillout_form_id, a.status,
+                   t.form_name, t.fillout_form_id, a.is_secure, a.status,
                    COALESCE(s.submitted_at, a.updated_at, a.assigned_at) AS submitted_at,
                    COALESCE(s.edit_link, a.recent_edit_link) AS recent_edit_link,
                    COALESCE(s.pdf_link, a.recent_pdf_link) AS recent_pdf_link,
@@ -474,13 +475,15 @@ impl EmployeeFormAssignmentDao {
             WHERE a.school_id = $1
               AND a.status IN ('in_progress', 'manually_uploaded')
               AND (a.is_active = true OR a.is_active IS NULL)
+              AND (a.is_secure = false OR $2 = true)
             ORDER BY COALESCE(s.submitted_at, a.updated_at, a.assigned_at) DESC
             "#,
-            &[&school_id],
+            &[&school_id, &is_elevated],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch employee review queue: {}", e)))?;
         Ok(rows.into_iter().map(|row| EmployeeFormReviewQueueItem {
             assignment_id: row.get("assignment_id"), school_id: row.get("school_id"), employee_id: row.get::<_, Option<Uuid>>("employee_id"),
             form_template_id: row.get("form_template_id"), form_name: row.get("form_name"), fillout_form_id: row.get("fillout_form_id"),
+            is_secure: row.try_get("is_secure").unwrap_or(false),
             status: row.get("status"), submitted_at: row.get("submitted_at"), recent_edit_link: row.get("recent_edit_link"),
             recent_pdf_link: row.get("recent_pdf_link"), employee_first_name: row.get("employee_first_name"),
             employee_last_name: row.get("employee_last_name"), employee_email: row.get("employee_email"),
@@ -1100,7 +1103,7 @@ impl EmployeeFormAssignmentDao {
         }).collect())
     }
 
-    pub async fn list_by_template(&self, q: &ListEmployeeFormsByTemplateQuery) -> Result<Vec<EmployeeFormAssignmentDetailItem>, AppError> {
+    pub async fn list_by_template(&self, q: &ListEmployeeFormsByTemplateQuery, is_elevated: bool) -> Result<Vec<EmployeeFormAssignmentDetailItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
@@ -1110,7 +1113,8 @@ impl EmployeeFormAssignmentDao {
                    COALESCE(u.email, vu.email) AS employee_email,
                    efa.assigned_at,
                    COALESCE(u.role, 'Vendor'::text) AS user_role,
-                   efa.vendor_id
+                   efa.vendor_id,
+                   efa.is_secure
             FROM employee_form_assignments efa
             LEFT JOIN employees e ON e.id = efa.employee_id
             LEFT JOIN users u ON u.id = efa.user_id AND efa.vendor_id IS NULL
@@ -1122,9 +1126,10 @@ impl EmployeeFormAssignmentDao {
               AND ($3::text IS NULL OR efa.status::text = $3)
               AND ($4::text IS NULL OR (COALESCE(u.first_name || ' ' || u.last_name, vu.first_name || ' ' || vu.last_name)) ILIKE '%' || $4 || '%')
               AND (efa.is_active = true OR efa.is_active IS NULL)
+              AND (efa.is_secure = false OR $5 = true)
             ORDER BY efa.assigned_at DESC
             "#,
-            &[&q.school_id, &q.form_template_id, &q.status, &q.search],
+            &[&q.school_id, &q.form_template_id, &q.status, &q.search, &is_elevated],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(|row| {
             let user_role: String = row.get("user_role");
@@ -1149,7 +1154,91 @@ impl EmployeeFormAssignmentDao {
                         _            => "employee".to_string(),
                     }
                 },
+                is_secure: row.try_get("is_secure").unwrap_or(false),
             }
         }).collect())
+    }
+
+    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        client.execute(
+            "UPDATE employee_form_assignments SET is_secure = $1 WHERE id = $2 AND school_id = $3",
+            &[&is_secure, &id, &school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(())
+    }
+
+    pub async fn get_assignment_is_secure(&self, id: Uuid, school_id: Uuid) -> Result<bool, AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT is_secure FROM employee_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&id, &school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.map(|r| r.try_get::<_, bool>("is_secure").unwrap_or(false)).unwrap_or(false))
+    }
+
+    pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT user_id FROM employee_form_assignments WHERE id = $1 AND school_id = $2",
+            &[&id, &school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.and_then(|r| r.try_get::<_, Uuid>("user_id").ok()))
+    }
+
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let n = client.execute(
+            "UPDATE employee_form_assignments SET is_secure = $1 WHERE id = ANY($2) AND school_id = $3",
+            &[&is_secure, &assignment_ids, &school_id],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n)
+    }
+
+    pub async fn bulk_review_employee_form_assignments_elevated(
+        &self,
+        request: &crate::models::employee::BulkReviewEmployeeFormAssignmentRequest,
+        approved_by: uuid::Uuid,
+        is_elevated: bool,
+    ) -> Result<u64, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let now = chrono::Utc::now().naive_utc();
+
+        let sql_approve =
+            "UPDATE employee_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4, \
+                 approved_form_name=\
+                     (SELECT eft.form_name FROM employee_form_templates eft \
+                      WHERE eft.id=employee_form_assignments.employee_form_template_id LIMIT 1) \
+                     || ' - ' \
+                     || COALESCE(\
+                         (SELECT u.first_name || ' ' || u.last_name FROM users u \
+                          WHERE u.id=employee_form_assignments.user_id LIMIT 1), \
+                         'Unknown'\
+                     ) \
+             WHERE id=ANY($5) AND school_id=$6 AND status <> 'incomplete' AND (is_secure = false OR $7 = true)";
+
+        let sql_reject =
+            "UPDATE employee_form_assignments \
+             SET status=$1, notes=$2, approved_by=$3, approved_on=$4, updated_at=$4 \
+             WHERE id=ANY($5) AND school_id=$6 AND status <> 'incomplete' AND (is_secure = false OR $7 = true)";
+
+        let sql = if request.status == "approved" { sql_approve } else { sql_reject };
+        let n = client.execute(sql,
+            &[&request.status, &request.notes, &approved_by, &now,
+              &request.assignment_ids, &request.school_id, &is_elevated],
+        ).await.map_err(|e| AppError::Database(format!("Failed to bulk review: {}", e)))?;
+
+        Ok(n)
+    }
+
+    pub async fn has_any_secure(&self, assignment_ids: &[Uuid]) -> Result<bool, AppError> {
+        let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let row = client.query_opt(
+            "SELECT 1 FROM employee_form_assignments WHERE id = ANY($1) AND is_secure = true LIMIT 1",
+            &[&assignment_ids],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.is_some())
     }
 }

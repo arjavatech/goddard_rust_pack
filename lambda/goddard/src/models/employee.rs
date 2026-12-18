@@ -60,6 +60,7 @@ pub struct EmployeeFormTemplate {
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
     pub is_active: Option<bool>,
+    pub is_secure: bool,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
     pub applicable_roles: Option<Vec<String>>,
@@ -129,6 +130,7 @@ pub struct EmployeeFormAssignmentWithTemplate {
     pub manual_pdf_uploaded_by: Option<String>,
     pub approved_form_name: Option<String>,
     pub user_role: Option<String>,
+    pub is_secure: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -236,6 +238,7 @@ pub struct CreateEmployeeFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: Option<bool>,
     #[serde(skip_deserializing)]
     pub applicable_roles: Option<Vec<String>>,
 }
@@ -251,6 +254,7 @@ pub struct UpdateEmployeeFormTemplateRequest {
     pub status: Option<String>,
     pub is_required: Option<bool>,
     pub display_order: Option<i32>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -433,6 +437,25 @@ pub struct EmployeeFormAssignmentDetailItem {
     pub employee_email: Option<String>,
     pub assigned_at: Option<NaiveDateTime>,
     pub assignee_type: String, // "employee", "admin", or "vendor"
+    pub is_secure: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateEmployeeAssignmentSecureRequest {
+    pub school_id: Uuid,
+    pub is_secure: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BulkEmployeeSecureRequest {
+    pub school_id: Uuid,
+    pub assignment_ids: Vec<Uuid>,
+    pub is_secure: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct BulkEmployeeSecureResponse {
+    pub updated_count: u64,
 }
 
 #[derive(Debug, Serialize)]

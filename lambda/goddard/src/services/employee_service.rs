@@ -975,13 +975,17 @@ impl EmployeeService {
     pub async fn get_review_queue(
         &self,
         query: &FormReviewQueueQuery,
+        is_elevated: bool,
     ) -> ApiResult<Vec<EmployeeFormReviewQueueItem>> {
         let mut items = self
             .employee_form_assignment_dao
-            .get_review_queue(query.school_id)
+            .get_review_queue(query.school_id, is_elevated)
             .await?;
         if let Some(form_template_id) = query.form_template_id {
             items.retain(|item| item.form_template_id == form_template_id);
+        }
+        if let Some(is_secure) = query.is_secure {
+            items.retain(|item| item.is_secure == is_secure);
         }
         if let Some(search) = query
             .search
@@ -1085,6 +1089,7 @@ impl EmployeeService {
         &self,
         request: crate::models::employee::BulkReviewEmployeeFormAssignmentRequest,
         auth_user_id: Uuid,
+        is_elevated: bool,
     ) -> ApiResult<crate::models::student_form_assignment_review::BulkActionResponse> {
         if request.assignment_ids.is_empty() {
             return Err(AppError::Validation("At least one assignment is required".to_string()));
@@ -1092,8 +1097,13 @@ impl EmployeeService {
         if request.status != "approved" && request.status != "rejected" {
             return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string()));
         }
+        if !is_elevated && self.employee_form_assignment_dao.has_any_secure(&request.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
+        }
         let count = self.employee_form_assignment_dao
-            .bulk_review_employee_form_assignments(&request, auth_user_id)
+            .bulk_review_employee_form_assignments_elevated(&request, auth_user_id, is_elevated)
             .await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: count as i64 })
     }
@@ -1126,8 +1136,14 @@ impl EmployeeService {
     pub async fn bulk_delete_employee_form_assignments(
         &self,
         request: crate::models::employee::BulkDeleteEmployeeFormAssignmentRequest,
+        is_elevated: bool,
     ) -> ApiResult<crate::models::student_form_assignment_review::BulkActionResponse> {
         self.ensure_enabled(request.school_id).await?;
+        if !is_elevated && self.employee_form_assignment_dao.has_any_secure(&request.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
+        }
         let n = self.employee_form_assignment_dao.bulk_delete(&request).await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: n as i64 })
     }
@@ -1382,8 +1398,28 @@ impl EmployeeService {
         Ok(assignment)
     }
 
-    pub async fn list_form_assignments_by_template(&self, q: &ListEmployeeFormsByTemplateQuery) -> ApiResult<Vec<EmployeeFormAssignmentDetailItem>> {
-        self.employee_form_assignment_dao.list_by_template(q).await
+    pub async fn list_form_assignments_by_template(&self, q: &ListEmployeeFormsByTemplateQuery, is_elevated: bool) -> ApiResult<Vec<EmployeeFormAssignmentDetailItem>> {
+        self.employee_form_assignment_dao.list_by_template(q, is_elevated).await
+    }
+
+    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> ApiResult<()> {
+        self.employee_form_assignment_dao.update_secure(id, school_id, is_secure).await
+    }
+
+    pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> ApiResult<()> {
+        let owner_user_id = self.employee_form_assignment_dao.get_assignment_user_id(id, school_id).await?;
+        match owner_user_id {
+            Some(uid) if uid == auth.user_id => self.employee_form_assignment_dao.update_secure(id, school_id, is_secure).await,
+            _ => Err(AppError::Authorization("You can only update secure flag on your own assignments".to_string())),
+        }
+    }
+
+    pub async fn get_assignment_is_secure(&self, id: Uuid, school_id: Uuid) -> ApiResult<bool> {
+        self.employee_form_assignment_dao.get_assignment_is_secure(id, school_id).await
+    }
+
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> ApiResult<u64> {
+        self.employee_form_assignment_dao.bulk_update_secure(assignment_ids, school_id, is_secure).await
     }
 
     pub async fn assign_admin_form(

@@ -31,6 +31,7 @@ impl FormTemplateDao {
             is_required: row.get("is_required"),
             display_order: row.get("display_order"),
             is_active: row.get("is_active"),
+            is_secure: row.try_get("is_secure").unwrap_or(false),
             created_at: row.get("created_at"),
             updated_at: row.get("updated_at"),
         }
@@ -46,7 +47,7 @@ impl FormTemplateDao {
         let query = r#"
             INSERT INTO form_templates (id, school_id, form_name, fillout_form_id, due_date, status, is_active, created_at, updated_at)
             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, true, NOW(), NOW())
-            RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, created_at, updated_at
+            RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at
         "#;
 
         let stmt = client.prepare(query).await
@@ -64,7 +65,7 @@ impl FormTemplateDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let query = r#"
-            SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, created_at, updated_at
+            SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at
             FROM form_templates
             WHERE school_id = $1 AND (is_active = true OR is_active IS NULL)
             ORDER BY form_name ASC
@@ -84,7 +85,7 @@ impl FormTemplateDao {
     pub async fn get_form_template_by_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<FormTemplate>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let row = client.query_opt(
-            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, created_at, updated_at FROM form_templates WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL)",
+            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at FROM form_templates WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL)",
             &[&id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch form template: {}", e)))?;
         Ok(row.map(|r| Self::row_to_form_template(&r)))
@@ -98,7 +99,7 @@ impl FormTemplateDao {
             UPDATE form_templates
             SET form_name = $3, form_type = $4, fillout_form_id = $5, due_date = $6, status = $7, is_required = $8, display_order = $9, updated_at = NOW()
             WHERE id = $2 AND school_id = $1 AND (is_active = true OR is_active IS NULL)
-            RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, created_at, updated_at
+            RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at
         "#;
 
         let stmt = client.prepare(query).await
@@ -118,7 +119,7 @@ impl FormTemplateDao {
     pub async fn set_pdf(&self, id: Uuid, school_id: Uuid, key: &str, file_name: &str, content_type: &str, size: i64) -> Result<FormTemplate, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let row = client.query_opt(
-            "UPDATE form_templates SET pdf_storage_key = $3, pdf_file_name = $4, pdf_content_type = $5, pdf_file_size_bytes = $6, pdf_uploaded_at = NOW(), updated_at = NOW() WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, created_at, updated_at",
+            "UPDATE form_templates SET pdf_storage_key = $3, pdf_file_name = $4, pdf_content_type = $5, pdf_file_size_bytes = $6, pdf_uploaded_at = NOW(), updated_at = NOW() WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at",
             &[&id, &school_id, &key, &file_name, &content_type, &size],
         ).await.map_err(|e| AppError::Database(format!("Failed to attach form template PDF: {}", e)))?;
         row.map(|r| Self::row_to_form_template(&r)).ok_or_else(|| AppError::NotFound("Form template not found".into()))

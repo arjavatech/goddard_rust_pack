@@ -17,6 +17,7 @@ pub struct CreateDocumentRequest {
     pub employee_ids: Option<Vec<Uuid>>,
     pub admin_user_ids: Option<Vec<Uuid>>,
     pub vendor_ids: Option<Vec<Uuid>>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -39,6 +40,7 @@ pub struct DocumentAssignmentQuery {
     pub search: Option<String>,
     pub page: Option<i64>,
     pub limit: Option<i64>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -84,6 +86,7 @@ pub struct UpdateDocumentRequestBody {
     pub validity_period_value: Option<i32>,
     pub validity_period_unit: Option<String>,
     pub expiry_reminder_days: Option<i32>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -160,6 +163,7 @@ pub struct DocumentRequestSummary {
     pub approved: i64,
     pub rejected: i64,
     pub total: i64,
+    pub is_secure: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -200,6 +204,7 @@ pub struct DocumentAssignmentItem {
     pub document_issued_on: Option<NaiveDate>,
     pub document_expires_on: Option<NaiveDate>,
     pub expiry_status: Option<String>,
+    pub is_secure: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -275,4 +280,17 @@ pub struct BulkDeleteDocumentAssignmentRequest {
 #[derive(Debug, Serialize)]
 pub struct BulkActionResponse {
     pub updated_count: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateDocumentAssignmentSecureRequest {
+    pub school_id: Uuid,
+    pub is_secure: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BulkSecureDocumentAssignmentRequest {
+    pub assignment_ids: Vec<Uuid>,
+    pub school_id: Uuid,
+    pub is_secure: bool,
 }

@@ -10,6 +10,7 @@ pub struct FormReviewQueueQuery {
     pub search: Option<String>,
     pub sort_by: Option<String>,
     pub sort_direction: Option<String>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -21,6 +22,7 @@ pub struct StudentFormReviewQueueItem {
     pub form_template_id: Uuid,
     pub form_name: String,
     pub fillout_form_id: Option<String>,
+    pub is_secure: bool,
     pub status: String,
     pub submitted_at: NaiveDateTime,
     pub recent_edit_link: Option<String>,
@@ -43,6 +45,7 @@ pub struct EmployeeFormReviewQueueItem {
     pub form_template_id: Uuid,
     pub form_name: String,
     pub fillout_form_id: Option<String>,
+    pub is_secure: bool,
     pub status: String,
     pub submitted_at: NaiveDateTime,
     pub recent_edit_link: Option<String>,

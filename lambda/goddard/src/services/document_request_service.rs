@@ -47,14 +47,17 @@ impl DocumentRequestService {
         }
         Ok(summary)
     }
-    pub async fn list(&self, q:&DocumentRequestQuery)->ApiResult<Vec<DocumentRequestSummary>>{self.dao.list_requests(q).await}
+    pub async fn list(&self, q:&DocumentRequestQuery, is_elevated:bool)->ApiResult<Vec<DocumentRequestSummary>>{self.dao.list_requests(q,is_elevated).await}
     pub async fn recipients(&self, school_id:Uuid, audience:&str, request_id:Option<Uuid>)->ApiResult<Vec<DocumentRecipient>>{self.dao.recipients(school_id,audience,request_id).await}
     pub async fn update(&self, id:Uuid, body:&UpdateDocumentRequestBody)->ApiResult<DocumentRequestSummary>{self.dao.update_request(id,body).await}
     pub async fn assign(&self, id:Uuid, body:&AssignRecipientsRequest)->ApiResult<AssignRecipientsResponse>{self.dao.assign_recipients(id,body).await}
     pub async fn request_summary(&self, id:Uuid)->ApiResult<DocumentRequestSummary>{self.dao.get_request_summary(id).await}
     pub async fn assignment_school(&self, assignment_id:Uuid, user:Uuid, admin:bool)->ApiResult<Uuid>{Ok(self.dao.assignment_access(assignment_id,user,admin).await?.0)}
     pub async fn submission_assignment(&self, submission_id:Uuid)->ApiResult<Uuid>{self.dao.submission_assignment(submission_id).await}
-    pub async fn assignments(&self,q:&DocumentAssignmentQuery,user:Option<Uuid>,review:bool)->ApiResult<PagedDocumentAssignments>{self.dao.list_assignments(q,user,review).await}
+    pub async fn is_assignment_secure(&self, assignment_id:Uuid)->ApiResult<bool>{self.dao.is_assignment_secure(assignment_id).await}
+    pub async fn update_assignment_secure(&self, assignment_id:Uuid, school_id:Uuid, is_secure:bool)->ApiResult<()>{self.dao.update_secure(assignment_id,school_id,is_secure).await}
+    pub async fn bulk_update_secure(&self, assignment_ids:&[Uuid], school_id:Uuid, is_secure:bool)->ApiResult<u64>{self.dao.bulk_update_secure(assignment_ids,school_id,is_secure).await}
+    pub async fn assignments(&self,q:&DocumentAssignmentQuery,user:Option<Uuid>,review:bool,is_elevated:bool)->ApiResult<PagedDocumentAssignments>{self.dao.list_assignments(q,user,review,is_elevated).await}
     pub async fn send_reminders(&self, request: DocumentReminderRequest, actor: Uuid) -> ApiResult<BulkEmailResponse> {
         if request.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one document assignment".into())); }
         if request.assignment_ids.len() > 300 { return Err(AppError::Validation("A maximum of 300 document assignments can be reminded at once".into())); }
@@ -148,16 +151,26 @@ impl DocumentRequestService {
         self.dao.revoke_assignment(assignment_id, auth.user_id, reason).await
     }
 
-    pub async fn bulk_review(&self, actor: Uuid, req: BulkReviewDocumentAssignmentRequest) -> ApiResult<BulkActionResponse> {
+    pub async fn bulk_review(&self, actor: Uuid, req: BulkReviewDocumentAssignmentRequest, is_elevated: bool) -> ApiResult<BulkActionResponse> {
         if req.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one assignment".into())); }
         if !matches!(req.status.as_str(), "approved" | "rejected") { return Err(AppError::Validation("Status must be 'approved' or 'rejected'".into())); }
         if req.status == "rejected" && req.reason.as_deref().unwrap_or("").trim().is_empty() { return Err(AppError::Validation("Rejection reason is required".into())); }
+        if !is_elevated && self.dao.has_any_secure(&req.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
+        }
         let n = self.dao.bulk_review(actor, &req).await?;
         Ok(BulkActionResponse { updated_count: n })
     }
 
-    pub async fn bulk_delete(&self, req: BulkDeleteDocumentAssignmentRequest) -> ApiResult<BulkActionResponse> {
+    pub async fn bulk_delete(&self, req: BulkDeleteDocumentAssignmentRequest, is_elevated: bool) -> ApiResult<BulkActionResponse> {
         if req.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one assignment".into())); }
+        if !is_elevated && self.dao.has_any_secure(&req.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
+        }
         let n = self.dao.bulk_delete(&req).await?;
         Ok(BulkActionResponse { updated_count: n })
     }

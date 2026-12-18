@@ -47,6 +47,7 @@ use controllers::{
         update_document_metadata, update_document_request, revoke_document_assignment,
         set_document_expiry, get_expiring_assignments, send_document_expiry_reminders,
         bulk_review_document_assignments, bulk_delete_document_assignments,
+        update_document_assignment_secure_self, bulk_secure_document_assignments,
     },
     email_controller::send_bulk_form_reminders,
     help_center_controller::submit_help_message,
@@ -68,6 +69,8 @@ use controllers::{
         delete_employee_manual_pdf, upload_employee_manual_pdf,
         list_employee_form_assignments_by_template, get_school_members,
         hard_delete_employee_form_assignment, assign_vendor_employee_form,
+        update_teacher_assignment_secure, update_teacher_assignment_secure_self,
+        bulk_secure_teacher_assignments,
     },
     offer_letter_controller::{
         create_offer_letter, get_offer_letter, get_offer_letter_history, list_offer_letters,
@@ -138,6 +141,8 @@ use controllers::{
         delete_student_form_assignment, download_enrollment_forms_zip, get_assignments_by_school,
         get_student_form_review_queue, update_student_form_assignment, update_approved_metadata,
         list_form_assignments_by_template, hard_delete_student_form_assignment,
+        update_student_assignment_secure, update_student_assignment_secure_self,
+        bulk_secure_student_assignments,
     },
     student_form_assignment_review_controller::{
         review_student_form_assignment,
@@ -935,6 +940,21 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
+            "/student-form-assignments/:id/secure",
+            patch(update_student_assignment_secure)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/student-form-assignments/:id/my-secure",
+            patch(update_student_assignment_secure_self)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/student-form-assignments/bulk-secure",
+            patch(bulk_secure_student_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
             "/student-form-assignments/assign",
             post(bulk_assign_forms_to_students)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
@@ -1085,6 +1105,16 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/document-assignments/bulk",
             delete(bulk_delete_document_assignments)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/document-assignments/:id/my-secure",
+            patch(update_document_assignment_secure_self)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/document-assignments/bulk-secure",
+            patch(bulk_secure_document_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(document_request_service)
@@ -1302,6 +1332,21 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/teacher-form-assignments/:id/approved-metadata",
             patch(update_employee_form_metadata)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/teacher-form-assignments/:id/secure",
+            patch(update_teacher_assignment_secure)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/teacher-form-assignments/:id/my-secure",
+            patch(update_teacher_assignment_secure_self)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/teacher-form-assignments/bulk-secure",
+            patch(bulk_secure_teacher_assignments)
                 .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         // Fillout webhook for employee form submissions (public)

@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::error::AppError;
 use crate::middleware::auth::{AuthContext, validate_parent_access, check_permission_admin_or_superadmin};
+use crate::models::schema::UserRole;
 use crate::models::form_review_queue::FormReviewQueueQuery;
 use crate::models::student_form_assignment::{
     CreateStudentFormAssignmentRequest, UpdateStudentFormAssignmentRequest,
@@ -15,7 +16,8 @@ use crate::models::student_form_assignment::{
     DeleteStudentFormAssignmentQuery, DeleteStudentFormAssignmentResponse,
     BulkAssignFormRequest, BulkAssignFormResponse,
     ListByTemplateQuery, FormAssignmentDetailItem,
-    HardDeleteStudentFormAssignmentRequest,
+    HardDeleteStudentFormAssignmentRequest, UpdateAssignmentSecureRequest,
+    BulkSecureRequest, BulkSecureResponse,
 };
 use crate::models::student_form_assignment_review::UpdateApprovedMetadataRequest;
 use crate::services::StudentFormAssignmentService;
@@ -74,7 +76,8 @@ pub async fn get_student_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<Json<Vec<crate::models::form_review_queue::StudentFormReviewQueueItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    Ok(Json(service.get_review_queue(&query).await?))
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    Ok(Json(service.get_review_queue(&query, is_elevated).await?))
 }
 
 // Update Student Form Assignment (Protected - Admin/SuperAdmin)
@@ -267,13 +270,29 @@ pub async fn update_approved_metadata(
     Ok(Json(result))
 }
 
+pub async fn update_student_assignment_secure(
+    State(service): State<Arc<StudentFormAssignmentService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<UpdateAssignmentSecureRequest>,
+) -> Result<StatusCode, AppError> {
+    check_permission_admin_or_superadmin(&auth, &body.school_id)?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    if !is_elevated {
+        return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
+    }
+    service.update_assignment_secure(id, body.school_id, body.is_secure).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub async fn list_form_assignments_by_template(
     State(service): State<Arc<StudentFormAssignmentService>>,
     Extension(auth): Extension<AuthContext>,
     Query(q): Query<ListByTemplateQuery>,
 ) -> Result<Json<Vec<FormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    Ok(Json(service.list_by_template(&q).await?))
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    Ok(Json(service.list_by_template(&q, is_elevated).await?))
 }
 
 pub async fn hard_delete_student_form_assignment(
@@ -284,4 +303,28 @@ pub async fn hard_delete_student_form_assignment(
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
     service.hard_delete(id, body, &auth).await?;
     Ok((StatusCode::OK, Json(serde_json::json!({ "message": "Assignment removed successfully" }))))
+}
+
+pub async fn update_student_assignment_secure_self(
+    State(service): State<Arc<StudentFormAssignmentService>>,
+    Extension(auth): Extension<AuthContext>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<UpdateAssignmentSecureRequest>,
+) -> Result<StatusCode, AppError> {
+    service.update_assignment_secure_self(id, body.school_id, body.is_secure, &auth).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn bulk_secure_student_assignments(
+    State(service): State<Arc<StudentFormAssignmentService>>,
+    Extension(auth): Extension<AuthContext>,
+    Json(body): Json<BulkSecureRequest>,
+) -> Result<Json<BulkSecureResponse>, AppError> {
+    check_permission_admin_or_superadmin(&auth, &body.school_id)?;
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    if !is_elevated {
+        return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
+    }
+    let updated_count = service.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure).await?;
+    Ok(Json(BulkSecureResponse { updated_count }))
 }

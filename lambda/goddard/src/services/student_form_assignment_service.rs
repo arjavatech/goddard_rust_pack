@@ -66,13 +66,16 @@ impl StudentFormAssignmentService {
         Ok(assignment.into())
     }
 
-    pub async fn get_review_queue(&self, query: &FormReviewQueueQuery) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
-        let mut items = self.dao.get_review_queue(query.school_id).await?;
+    pub async fn get_review_queue(&self, query: &FormReviewQueueQuery, is_elevated: bool) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
+        let mut items = self.dao.get_review_queue(query.school_id, is_elevated).await?;
         if let Some(classroom_id) = query.classroom_id {
             items.retain(|item| item.classroom_id == Some(classroom_id));
         }
         if let Some(form_template_id) = query.form_template_id {
             items.retain(|item| item.form_template_id == form_template_id);
+        }
+        if let Some(is_secure) = query.is_secure {
+            items.retain(|item| item.is_secure == is_secure);
         }
         if let Some(search) = query.search.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
             let needle = search.to_lowercase();
@@ -817,8 +820,28 @@ impl StudentFormAssignmentService {
         self.dao.update_approved_metadata(id, school_id, form_academic_year, approved_form_name).await
     }
 
-    pub async fn list_by_template(&self, q: &ListByTemplateQuery) -> Result<Vec<FormAssignmentDetailItem>, AppError> {
-        self.dao.list_by_template(q).await
+    pub async fn list_by_template(&self, q: &ListByTemplateQuery, is_elevated: bool) -> Result<Vec<FormAssignmentDetailItem>, AppError> {
+        self.dao.list_by_template(q, is_elevated).await
+    }
+
+    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), AppError> {
+        self.dao.update_secure(id, school_id, is_secure).await
+    }
+
+    pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> Result<(), AppError> {
+        let owner_user_id = self.dao.get_assignment_user_id(id, school_id).await?;
+        match owner_user_id {
+            Some(uid) if uid == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
+            _ => Err(AppError::Authorization("You can only update secure flag on your own assignments".to_string())),
+        }
+    }
+
+    pub async fn get_assignment_is_secure(&self, id: Uuid, school_id: Uuid) -> Result<bool, AppError> {
+        self.dao.get_assignment_is_secure(id, school_id).await
+    }
+
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, AppError> {
+        self.dao.bulk_update_secure(assignment_ids, school_id, is_secure).await
     }
 
     pub async fn bulk_review(
@@ -834,16 +857,29 @@ impl StudentFormAssignmentService {
             StudentFormAssignmentStatus::Approved | StudentFormAssignmentStatus::Rejected => {}
             _ => return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string())),
         }
-        let updated_count = self.dao.bulk_review_student_form_assignments(&request, auth.user_id).await?;
+        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner);
+        if !is_elevated && self.dao.has_any_secure(&request.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
+        }
+        let updated_count = self.dao.bulk_review_student_form_assignments(&request, auth.user_id, is_elevated).await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: updated_count as i64 })
     }
 
     pub async fn bulk_delete(
         &self,
         request: crate::models::student_form_assignment_review::BulkDeleteStudentFormAssignmentRequest,
+        auth: &crate::middleware::auth::AuthContext,
     ) -> Result<crate::models::student_form_assignment_review::BulkActionResponse, AppError> {
         if request.assignment_ids.is_empty() {
             return Err(AppError::Validation("Select at least one assignment".to_string()));
+        }
+        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner);
+        if !is_elevated && self.dao.has_any_secure(&request.assignment_ids).await? {
+            return Err(AppError::Authorization(
+                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+            ));
         }
         let updated_count = self.dao.bulk_delete_student_form_assignments(&request).await?;
         Ok(crate::models::student_form_assignment_review::BulkActionResponse { updated_count: updated_count as i64 })

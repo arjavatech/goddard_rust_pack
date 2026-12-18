@@ -176,6 +176,25 @@ pub struct FormAssignmentDetailItem {
     pub parent_email: String,
     pub classroom_name: Option<String>,
     pub assigned_at: Option<NaiveDateTime>,
+    pub is_secure: bool,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct UpdateAssignmentSecureRequest {
+    pub school_id: Uuid,
+    pub is_secure: bool,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct BulkSecureRequest {
+    pub school_id: Uuid,
+    pub assignment_ids: Vec<Uuid>,
+    pub is_secure: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub struct BulkSecureResponse {
+    pub updated_count: u64,
 }
 
 // Assign form to all active students in a school

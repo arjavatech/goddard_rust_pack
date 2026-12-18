@@ -39,8 +39,8 @@ pub async fn bulk_review_student_form_assignments(
 
 pub async fn bulk_delete_student_form_assignments(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    Extension(_auth): Extension<AuthContext>,
+    Extension(auth): Extension<AuthContext>,
     Json(request): Json<BulkDeleteStudentFormAssignmentRequest>,
 ) -> Result<Json<BulkActionResponse>, AppError> {
-    Ok(Json(service.bulk_delete(request).await?))
+    Ok(Json(service.bulk_delete(request, &auth).await?))
 }

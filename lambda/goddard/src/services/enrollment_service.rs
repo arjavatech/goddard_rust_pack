@@ -1027,6 +1027,7 @@ impl EnrollmentService {
                         form_name: form_name.clone(),
                         status: row.status.clone().unwrap_or_else(|| "incomplete".to_string()),
                         is_required: row.is_required.unwrap_or(false),
+                        is_secure: row.is_secure.unwrap_or(false),
                         recent_edit_link: row.recent_edit_link.clone(),
                         recent_pdf_link,
                         approved_by: row.approved_by,

@@ -268,7 +268,7 @@ impl EmployeeFormAssignmentDao {
                     u.first_name as employee_first_name, u.last_name as employee_last_name,
                     a.submission_source, a.manual_pdf_storage_key, a.manual_pdf_file_name,
                     a.manual_pdf_content_type, a.manual_pdf_file_size_bytes, a.manual_pdf_uploaded_at, a.manual_pdf_uploaded_by,
-                    a.approved_form_name
+                    a.approved_form_name, a.is_secure
              FROM employee_form_assignments a
              JOIN employee_form_templates t ON a.employee_form_template_id = t.id
              JOIN users u ON a.user_id = u.id

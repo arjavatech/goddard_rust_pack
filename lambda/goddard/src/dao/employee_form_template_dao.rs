@@ -45,11 +45,12 @@ impl EmployeeFormTemplateDao {
         let roles_vec: Vec<String> = req.applicable_roles.clone()
             .unwrap_or_else(|| vec!["employee".to_string()]);
 
+        let is_secure_val = req.is_secure.unwrap_or(false);
         let row = client.query_one(
-            "INSERT INTO employee_form_templates (id, school_id, form_name, form_type, fillout_form_id, due_date, status, is_required, display_order, is_active, applicable_roles, created_at, updated_at)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, $9, NOW(), NOW())
-             RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles",
-            &[&req.school_id, &req.form_name, &req.form_type, &req.fillout_form_id, &req.due_date, &status, &req.is_required, &req.display_order, &roles_vec],
+            "INSERT INTO employee_form_templates (id, school_id, form_name, form_type, fillout_form_id, due_date, status, is_required, display_order, is_active, is_secure, applicable_roles, created_at, updated_at)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, $9, $10, NOW(), NOW())
+             RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles",
+            &[&req.school_id, &req.form_name, &req.form_type, &req.fillout_form_id, &req.due_date, &status, &req.is_required, &req.display_order, &is_secure_val, &roles_vec],
         ).await.map_err(|e| AppError::Database(format!("Failed to create employee form template: {}", e)))?;
 
         Ok(Self::row_to_template(&row))
@@ -60,7 +61,7 @@ impl EmployeeFormTemplateDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles
+            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles
              FROM employee_form_templates
              WHERE school_id = $1 AND (is_active = true OR is_active IS NULL)
              ORDER BY form_name ASC",
@@ -76,7 +77,7 @@ impl EmployeeFormTemplateDao {
         let rows = client.query(
             "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key,
                     pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at,
-                    due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles
+                    due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles
              FROM employee_form_templates
              WHERE school_id = $1 AND is_active = true AND status = 'school_default'
              ORDER BY form_name ASC",
@@ -90,7 +91,7 @@ impl EmployeeFormTemplateDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles
+            "SELECT id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles
              FROM employee_form_templates WHERE id = $1 AND school_id = $2",
             &[&id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch employee form template: {}", e)))?;
@@ -102,14 +103,15 @@ impl EmployeeFormTemplateDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
+        let is_secure_val = req.is_secure.unwrap_or(false);
         let rows = client.query(
             "UPDATE employee_form_templates
              SET form_name = $3, form_type = $4, fillout_form_id = $5, due_date = $6,
-                 status = $7, is_required = $8, display_order = $9, updated_at = NOW()
+                 status = $7, is_required = $8, display_order = $9, is_secure = $10, updated_at = NOW()
              WHERE id = $2 AND school_id = $1 AND (is_active = true OR is_active IS NULL)
-             RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles",
+             RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles",
             &[&req.school_id, &req.id, &req.form_name, &req.form_type, &req.fillout_form_id,
-              &req.due_date, &req.status, &req.is_required, &req.display_order],
+              &req.due_date, &req.status, &req.is_required, &req.display_order, &is_secure_val],
         ).await.map_err(|e| AppError::Database(format!("Failed to update employee form template: {}", e)))?;
 
         if rows.is_empty() {
@@ -121,7 +123,7 @@ impl EmployeeFormTemplateDao {
     pub async fn set_pdf(&self, id: Uuid, school_id: Uuid, key: &str, file_name: &str, content_type: &str, size: i64) -> Result<EmployeeFormTemplate, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let row = client.query_opt(
-            "UPDATE employee_form_templates SET pdf_storage_key = $3, pdf_file_name = $4, pdf_content_type = $5, pdf_file_size_bytes = $6, pdf_uploaded_at = NOW(), updated_at = NOW() WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, false AS is_secure, created_at, updated_at, applicable_roles",
+            "UPDATE employee_form_templates SET pdf_storage_key = $3, pdf_file_name = $4, pdf_content_type = $5, pdf_file_size_bytes = $6, pdf_uploaded_at = NOW(), updated_at = NOW() WHERE id = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) RETURNING id, school_id, form_name, form_type, fillout_form_id, pdf_storage_key, pdf_file_name, pdf_content_type, pdf_file_size_bytes, pdf_uploaded_at, due_date, status, is_required, display_order, is_active, is_secure, created_at, updated_at, applicable_roles",
             &[&id, &school_id, &key, &file_name, &content_type, &size],
         ).await.map_err(|e| AppError::Database(format!("Failed to attach employee form template PDF: {}", e)))?;
         row.map(|r| Self::row_to_template(&r)).ok_or_else(|| AppError::NotFound("Employee form template not found".into()))

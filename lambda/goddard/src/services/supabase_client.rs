@@ -551,7 +551,7 @@ impl SupabaseClient {
         &self,
         email: &str,
         user_metadata: Option<serde_json::Value>,
-        template_type: &str,
+        _template_type: &str,
     ) -> Result<String, AppError> {
         // Note: template_type parameter is kept for backward compatibility but unused
         // The /auth/v1/invite endpoint always uses the "Invite User" template

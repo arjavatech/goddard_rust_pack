@@ -76,6 +76,7 @@ impl EmailService {
     }
 
     /// Convert DD-MM-YYYY to "December 25, 2025" format
+    #[allow(dead_code)]
     fn convert_date_format(dd_mm_yyyy: &str) -> Result<String, AppError> {
         Ok(Self::parse_due_date(dd_mm_yyyy)?
             .format("%B %d, %Y")
@@ -106,6 +107,7 @@ impl EmailService {
         Ok(date)
     }
 
+    #[allow(dead_code)]
     fn generate_html_body(
         parent_name: &str,
         student_name: &str,
@@ -144,6 +146,7 @@ impl EmailService {
         )
     }
 
+    #[allow(dead_code)]
     async fn send_form_reminder_email(
         &self,
         reminder: &ParentFormReminder,

@@ -187,7 +187,7 @@ use dao::{
 };
 use middleware::auth::{
     api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
-    jwt_or_api_key_superadmin_only, jwt_or_api_key_superadmin_or_owner,
+    jwt_or_api_key_superadmin_or_owner,
 };
 use middleware::{cors::add_cors_headers, request_id::request_id_middleware};
 use services::{

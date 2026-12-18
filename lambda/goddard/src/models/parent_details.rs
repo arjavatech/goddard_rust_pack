@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use chrono::NaiveDate;
 use uuid::Uuid;
 

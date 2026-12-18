@@ -1,13 +1,10 @@
 use uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use chrono::Utc;
-
 use crate::dao::auth_dao::AuthDao;
 use crate::dao::owner_dao::OwnerDao;
 use crate::dao::school_dao::SchoolDao;
 use crate::error::{AppError, ApiResult};
 use crate::middleware::auth::AuthContext;
-use crate::models::schema::UserRole;
 use crate::services::supabase_client::{SupabaseClient, UserMetadata};
 use crate::utils::ValidationUtils;
 

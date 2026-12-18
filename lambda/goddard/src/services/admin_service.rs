@@ -1,5 +1,3 @@
-use uuid::Uuid;
-
 use crate::dao::admin_dao::AdminDao;
 use crate::models::admin::{GetAdminDashboardMetricsRequest, AdminDashboardMetricsResponse};
 use crate::error::AppError;

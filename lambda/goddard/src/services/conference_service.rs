@@ -155,7 +155,7 @@ impl ConferenceService {
 
     pub async fn update_conference(
         &self,
-        mut req: UpdateConferenceRequest,
+        req: UpdateConferenceRequest,
         auth: &AuthContext,
     ) -> ApiResult<ConferenceListItem> {
         if let Some(date) = req.conference_date {
@@ -289,7 +289,7 @@ impl ConferenceService {
         }
 
         // Get classroom_id from slot
-        let classroom_id = self.dao.get_slot_classroom(req.slot_id).await?;
+        let _classroom_id = self.dao.get_slot_classroom(req.slot_id).await?;
 
         // Check slot capacity
         let (capacity, booked_count) = self.dao.check_slot_capacity(req.slot_id).await?;

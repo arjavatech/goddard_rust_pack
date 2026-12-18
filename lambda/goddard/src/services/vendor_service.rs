@@ -43,7 +43,7 @@ pub struct VendorService {
     supabase_client: SupabaseClient,
     email_service: Arc<EmailService>,
     upload_service: Arc<UploadService>,
-    notification_service: Arc<NotificationService>,
+    #[allow(dead_code)] notification_service: Arc<NotificationService>,
     admin_permissions: AdminPermissionDao,
 }
 

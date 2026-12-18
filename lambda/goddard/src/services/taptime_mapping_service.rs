@@ -446,7 +446,7 @@ impl TapTimeMappingService {
     pub async fn create_mapping(
         &self,
         request: CreateMappingRequest,
-        mapped_by: Uuid,
+        _mapped_by: Uuid,
     ) -> ApiResult<()> {
         let user = self
             .users(request.school_id)

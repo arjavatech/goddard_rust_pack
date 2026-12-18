@@ -17,7 +17,7 @@ use crate::services::StudentFormAssignmentService;
 // Reverts an approved assignment back to in_progress with audit notes
 pub async fn revoke_student_form_assignment(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     Json(revoke_request): Json<RevokeStudentFormAssignmentRequest>,
 ) -> Result<(StatusCode, Json<RevokeStudentFormAssignmentResponse>), AppError> {
     // Validate notes field is not empty

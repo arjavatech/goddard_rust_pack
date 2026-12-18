@@ -1,7 +1,6 @@
 use uuid::Uuid;
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::NaiveDate;
 use deadpool_postgres::Pool;
-use tokio_postgres::Row;
 
 use crate::{
     error::AppError,
@@ -320,7 +319,7 @@ impl PortalDao {
         let school_query = "SELECT school_id FROM classrooms WHERE id = $1";
         let school_row = client.query_one(school_query, &[classroom_id]).await
             .map_err(|e| AppError::Database(format!("Classroom not found: {}", e)))?;
-        let school_id: Uuid = school_row.get("school_id");
+        let _school_id: Uuid = school_row.get("school_id");
 
         let query = "
             SELECT
@@ -358,8 +357,8 @@ impl PortalDao {
         classroom_id: &Uuid,
         form_template_id: &Uuid,
         due_date: Option<NaiveDate>,
-        notes: Option<String>,
-        assigned_by: &str
+        _notes: Option<String>,
+        _assigned_by: &str
     ) -> Result<ClassroomFormAssignment, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Connection pool error: {}", e)))?;

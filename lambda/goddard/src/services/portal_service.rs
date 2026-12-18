@@ -27,7 +27,7 @@ impl PortalService {
     // Authorization Helpers
     // =============================
 
-    pub fn verify_parent_access(&self, auth: &AuthContext, parent_id: &Uuid) -> Result<(), AppError> {
+    pub fn verify_parent_access(&self, auth: &AuthContext, _parent_id: &Uuid) -> Result<(), AppError> {
         match auth.role {
             UserRole::SuperAdmin | UserRole::Admin | UserRole::Owner => Ok(()),
             UserRole::Parent => {

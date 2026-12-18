@@ -26,6 +26,7 @@ pub struct BulkEmailResponse {
     pub message: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Serialize)]
 struct ResendEmailRequest {
     from: String,

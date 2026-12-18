@@ -9,7 +9,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::error::error_types::AppError;
-use crate::models::classroom::{CreateClassroomRequest, UpdateClassroomRequest, ClassroomResponse, ClassroomListResponse};
+use crate::models::classroom::{CreateClassroomRequest, UpdateClassroomRequest, ClassroomResponse};
 use crate::services::classroom_service::ClassroomService;
 
 #[derive(Deserialize)]

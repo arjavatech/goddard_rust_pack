@@ -213,7 +213,6 @@ impl StudentFormAssignmentDao {
 
         if request.is_required.is_some() {
             set_clauses.push(format!("is_required = ${}", param_count));
-            param_count += 1;
         }
 
         if set_clauses.len() == 1 { // Only updated_at would be set
@@ -1502,7 +1501,7 @@ impl StudentFormAssignmentDao {
     pub async fn get_assignment_user_id(&self, id: Uuid, school_id: Uuid) -> Result<Option<Uuid>, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let row = client.query_opt(
-            "SELECT e.parent_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN enrollments e ON e.id = sfa.enrollment_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
+            "SELECT ch.parent_id FROM student_form_assignments sfa JOIN children ch ON ch.id = sfa.child_id JOIN enrollments e ON e.id = sfa.enrollment_id WHERE sfa.id = $1 AND sfa.school_id = $2 LIMIT 1",
             &[&id, &school_id],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(row.and_then(|r| r.try_get::<_, Uuid>("parent_id").ok()))

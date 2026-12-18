@@ -1,8 +1,8 @@
 use crate::dao::{StudentFormAssignmentDao, AdminPermissionDao};
 use crate::models::student_form_assignment::{
-    StudentFormAssignment, StudentFormAssignmentResponse, CreateStudentFormAssignmentRequest,
+    StudentFormAssignmentResponse, CreateStudentFormAssignmentRequest,
     UpdateStudentFormAssignmentRequest, DeleteStudentFormAssignmentResponse,
-    BulkAssignFormRequest, BulkAssignFormResponse, FailedAssignment,
+    BulkAssignFormRequest, BulkAssignFormResponse,
     ManualPdfUploadIntentRequest, ManualPdfUploadIntentResponse, ManualPdfCompleteUploadRequest,
     ListByTemplateQuery, FormAssignmentDetailItem, HardDeleteStudentFormAssignmentRequest,
 };

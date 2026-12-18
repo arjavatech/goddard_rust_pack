@@ -20,10 +20,9 @@ use crate::models::enrollment::{
     AuthUserResult, FormTemplate, ClassFormOverride, CreatedFormAssignment,
     ResendConfirmationRequest, ResendConfirmationResponse, ResendConfirmationParentDetails,
     AddChildRequest, AddChildResponse, AddChildDetails, AddChildParentDetails,
-    GetParentDetailsBySchoolRequest, GetParentDetailsBySchoolResponse, ParentWithAuthDetails,
-    ParentWithChildren, ChildWithForms, FormStatus,
+    GetParentDetailsBySchoolRequest, GetParentDetailsBySchoolResponse,
     BulkSecondaryParentRow, BulkSecondaryParentError, BulkSecondaryParentResponse,
-    GetEnrollmentChildrenRequest, GetEnrollmentChildrenResponse, EnrollmentChildWithForms,
+    GetEnrollmentChildrenRequest, GetEnrollmentChildrenResponse,
     GetClassWiseCountRequest, GetClassWiseCountResponse,
     GetSchoolFormsRequest, GetSchoolFormsResponse,
     DeactivateParentResponse, ActivateParentResponse,
@@ -1810,10 +1809,10 @@ impl EnrollmentService {
 
         for (_email_key, row_indices) in &parent_groups {
             let first_row = &rows[row_indices[0]];
-            let first_row_num = row_indices[0] + 1;
+            let _first_row_num = row_indices[0] + 1;
 
             // Parse child DOB (used for classroom/enrollment logic below)
-            let first_child_dob = first_row.child_dob.as_deref()
+            let _first_child_dob = first_row.child_dob.as_deref()
                 .and_then(|s| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
                     .or_else(|| chrono::NaiveDate::parse_from_str(s, "%d/%m/%Y").ok())
                     .or_else(|| chrono::NaiveDate::parse_from_str(s, "%m/%d/%Y").ok()));

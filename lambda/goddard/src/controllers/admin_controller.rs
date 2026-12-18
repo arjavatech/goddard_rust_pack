@@ -1,7 +1,6 @@
 use axum::{
     extract::{State, Extension, Query},
     response::IntoResponse,
-    http::StatusCode,
 };
 use std::sync::Arc;
 
@@ -16,7 +15,7 @@ use crate::{
 /// GET /admin/dashboard-metrics?school_id={uuid}
 /// Get admin dashboard metrics (JWT protected - Admin/SuperAdmin)
 pub async fn get_admin_dashboard_metrics(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(admin_service): State<Arc<AdminService>>,
     Query(query): Query<GetAdminDashboardMetricsRequest>,
 ) -> Result<impl IntoResponse, AppError> {

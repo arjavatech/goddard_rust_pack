@@ -47,6 +47,7 @@ impl SchoolDao {
         result
     }
 
+    #[allow(dead_code)]
     fn row_to_school(row: &Row) -> School {
         School {
             id: row.get("id"),

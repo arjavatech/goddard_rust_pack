@@ -9,7 +9,6 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
-use futures::stream::StreamExt;
 
 use crate::error::error_types::AppError;
 use crate::middleware::auth::{check_permission_admin_or_superadmin, AuthContext};

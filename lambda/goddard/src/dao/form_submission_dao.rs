@@ -5,7 +5,6 @@ use chrono::{Utc, NaiveDateTime, DateTime};
 use serde_json::{json, Value as JsonValue};
 use deadpool_postgres::Pool;
 use tokio_postgres::Row;
-use std::str::FromStr;
 
 pub struct FormSubmissionDao {
     pool: Pool,
@@ -25,7 +24,7 @@ impl FormSubmissionDao {
         Err(AppError::Validation("This method is deprecated. Use create_form_submission_from_payload instead".to_string()))
     }
 
-    // Helper method to check if submission exists by fillout_submission_id
+    #[allow(dead_code)]
     async fn get_submission_by_fillout_id(
         &self,
         fillout_submission_id: &str,
@@ -237,7 +236,7 @@ impl FormSubmissionDao {
         let update_future = client.execute(update_query, &update_params);
 
         match tokio::time::timeout(std::time::Duration::from_secs(5), update_future).await {
-            Ok(Ok(result)) => {
+            Ok(Ok(_result)) => {
                 if is_insert {
                 } else {
                 }

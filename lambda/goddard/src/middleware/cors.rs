@@ -5,6 +5,7 @@ use axum::{
     http::HeaderValue,
 };
 
+#[allow(dead_code)]
 fn is_allowed_origin(origin: &str) -> bool {
     // Allow localhost 5000 series (5000-5999) and 3000 series (3000-3999)
     if origin.starts_with("http://localhost:") {

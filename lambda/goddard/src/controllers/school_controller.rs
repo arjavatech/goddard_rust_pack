@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::{
     services::SchoolService,
-    models::school::{CreateSchoolRequest, UpdateSchoolRequest, CreateSchoolWithOwnerRequest, SchoolWithOwnerResponse, UpdateRequestSettingsRequest, UpdateOfferLetterConfigRequest},
+    models::school::{CreateSchoolRequest, UpdateSchoolRequest, CreateSchoolWithOwnerRequest, UpdateRequestSettingsRequest, UpdateOfferLetterConfigRequest},
     middleware::auth::{check_permission_admin_or_superadmin, AuthContext},
     utils::ResponseUtils,
     error::AppError,

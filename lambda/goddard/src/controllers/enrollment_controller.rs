@@ -19,7 +19,7 @@ use serde_json::json;
 /// POST /enrollments/parent-invite
 /// Create a parent invite for child enrollment (JWT protected - Admin/SuperAdmin)
 pub async fn create_parent_invite(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     Json(payload): Json<ParentInviteRequest>,
 ) -> Result<impl IntoResponse, AppError> {
@@ -44,7 +44,7 @@ pub async fn resend_parent_confirmation(
 /// POST /enrollments/add-child
 /// Add additional child to existing parent (JWT protected - Admin/SuperAdmin)
 pub async fn add_child(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     Json(payload): Json<AddChildRequest>,
 ) -> Result<impl IntoResponse, AppError> {
@@ -68,7 +68,7 @@ pub async fn get_parent_details_by_school(
 /// GET /enrollments/children-forms?school_id={uuid}
 /// Get enrollment children with form assignments (JWT protected)
 pub async fn get_enrollment_children_with_forms(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     axum::extract::Query(query): axum::extract::Query<GetEnrollmentChildrenRequest>,
 ) -> Result<impl IntoResponse, AppError> {
@@ -110,7 +110,7 @@ pub async fn get_class_based_enrollments(
 /// DELETE /parent/:parent_id
 /// Deactivate parent and all related children and enrollments (JWT protected - Admin/SuperAdmin)
 pub async fn deactivate_parent(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     Path(parent_id): Path<Uuid>,
 ) -> Result<(StatusCode, impl IntoResponse), AppError> {
@@ -122,7 +122,7 @@ pub async fn deactivate_parent(
 /// PATCH /parent/:parent_id/activate
 /// Activate parent and all related children and enrollments (JWT protected - Admin/SuperAdmin)
 pub async fn activate_parent(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     Path(parent_id): Path<Uuid>,
 ) -> Result<(StatusCode, impl IntoResponse), AppError> {
@@ -134,7 +134,7 @@ pub async fn activate_parent(
 /// PATCH /children/:child_id/status
 /// Update child status to any value (JWT protected - Admin/SuperAdmin only)
 pub async fn update_child_status(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     Path(child_id): Path<Uuid>,
     Json(payload): Json<UpdateChildStatusRequest>,
@@ -213,7 +213,7 @@ pub async fn edit_class_transition(
 /// Fields: school_id (text), file (CSV bytes)
 /// Auth: JWT or API key — Admin/SuperAdmin only
 pub async fn bulk_import_families(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
@@ -253,7 +253,7 @@ pub async fn bulk_import_families(
 }
 
 pub async fn bulk_add_secondary_parents(
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
     mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {

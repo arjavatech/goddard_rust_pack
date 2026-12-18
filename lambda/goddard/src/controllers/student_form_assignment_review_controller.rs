@@ -17,7 +17,7 @@ use crate::services::StudentFormAssignmentService;
 
 pub async fn review_student_form_assignment(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     Json(review_request): Json<ReviewStudentFormAssignmentRequest>,
 ) -> Result<(StatusCode, Json<ReviewStudentFormAssignmentResponse>), AppError> {
     match service.review_student_form_assignment(review_request).await {

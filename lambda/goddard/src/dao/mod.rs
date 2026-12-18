@@ -48,6 +48,7 @@ pub use enrollment_dao::EnrollmentDao;
 pub use form_submission_dao::FormSubmissionDao;
 pub use form_template_dao::FormTemplateDao;
 pub use notification_dao::NotificationDao;
+#[allow(unused_imports)]
 pub use notification_push_outbox_dao::NotificationPushOutboxDao;
 pub use offer_letter_dao::OfferLetterDao;
 pub use portal_dao::PortalDao;

@@ -80,6 +80,7 @@ impl AuthDao {
         }
     }
 
+    #[allow(dead_code)]
     fn row_to_auth_user_status(row: &Row) -> AuthUserStatus {
         AuthUserStatus {
             id: row.get("id"),

@@ -2,7 +2,6 @@ use std::sync::Arc;
 use axum::{extract::{Extension, Path, Query, State}, response::Json};
 use uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use futures::stream::StreamExt;
 
 use crate::{
     error::AppError,
@@ -86,8 +85,6 @@ pub async fn upload_student_manual_pdf(
     Query(q): Query<SchoolQuery>,
     mut multipart: axum::extract::Multipart,
 ) -> Result<Json<StudentFormAssignmentResponse>, AppError> {
-    use axum::extract::Multipart;
-
     let id = ValidationUtils::validate_uuid(&id_str)?;
     check_permission_school_access(&auth, &q.school_id)?;
 

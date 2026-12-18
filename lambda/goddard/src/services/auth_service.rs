@@ -236,8 +236,8 @@ pub struct AuthService {
     notification_service: std::sync::Arc<crate::services::NotificationService>,
     taptime_mapping_service: std::sync::Arc<TapTimeMappingService>,
     employee_dao: EmployeeDao,
-    offer_letter_dao: OfferLetterDao,
-    email_service: std::sync::Arc<EmailService>,
+    #[allow(dead_code)] offer_letter_dao: OfferLetterDao,
+    #[allow(dead_code)] email_service: std::sync::Arc<EmailService>,
     employee_form_template_dao: EmployeeFormTemplateDao,
     employee_form_assignment_dao: EmployeeFormAssignmentDao,
 }

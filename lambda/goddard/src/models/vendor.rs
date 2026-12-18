@@ -94,6 +94,7 @@ pub struct VendorFormAssignment {
     pub manual_pdf_uploaded_at: Option<DateTime<Utc>>,
     pub manual_pdf_uploaded_by: Option<String>,
     pub approved_form_name: Option<String>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -127,6 +128,7 @@ pub struct VendorFormAssignmentWithTemplate {
     pub manual_pdf_uploaded_at: Option<DateTime<Utc>>,
     pub manual_pdf_uploaded_by: Option<String>,
     pub approved_form_name: Option<String>,
+    pub is_secure: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -507,6 +509,7 @@ impl From<EmployeeFormAssignment> for VendorFormAssignment {
             manual_pdf_uploaded_at: e.manual_pdf_uploaded_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
             manual_pdf_uploaded_by: e.manual_pdf_uploaded_by,
             approved_form_name: e.approved_form_name,
+            is_secure: None,
         }
     }
 }
@@ -543,6 +546,7 @@ impl From<EmployeeFormAssignmentWithTemplate> for VendorFormAssignmentWithTempla
             manual_pdf_uploaded_at: e.manual_pdf_uploaded_at.map(|dt| DateTime::from_naive_utc_and_offset(dt, Utc)),
             manual_pdf_uploaded_by: e.manual_pdf_uploaded_by,
             approved_form_name: e.approved_form_name,
+            is_secure: Some(e.is_secure),
         }
     }
 }

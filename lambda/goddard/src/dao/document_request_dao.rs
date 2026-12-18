@@ -400,10 +400,11 @@ impl DocumentRequestDao {
         let rows = client.query(
             "SELECT a.id, r.audience, r.document_name, r.due_date, a.rejection_reason,
                     CASE WHEN r.due_date IS NOT NULL AND r.due_date < school_local_now(a.school_id)::date THEN true ELSE false END,
-                    COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name), cl.name,
+                    COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name, vu.first_name || ' ' || vu.last_name), cl.name,
                     p.first_name || ' ' || p.last_name, p.email,
                     sp.first_name || ' ' || sp.last_name, sp.email,
-                    u.first_name || ' ' || u.last_name, u.email
+                    COALESCE(u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name, vu.first_name || ' ' || vu.last_name),
+                    COALESCE(u.email, au.email, vu.email)
              FROM document_request_assignments a
              JOIN document_requests r ON r.id=a.document_request_id
              LEFT JOIN children c ON c.id=a.child_id
@@ -413,6 +414,9 @@ impl DocumentRequestDao {
              LEFT JOIN users sp ON sp.id=c.secondary_parent_id
              LEFT JOIN employees emp ON emp.id=a.employee_id
              LEFT JOIN users u ON u.id=emp.user_id
+             LEFT JOIN users au ON au.id=a.admin_user_id
+             LEFT JOIN vendors vnd ON vnd.id=a.vendor_id
+             LEFT JOIN users vu ON vu.id=vnd.user_id
              WHERE a.school_id=$1 AND a.id = ANY($2) AND a.status IN ('pending','rejected')",
             &[&school_id, &assignment_ids],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -627,11 +631,11 @@ impl DocumentRequestDao {
         let rows = client.query(
             "SELECT a.id, r.audience, r.document_name, r.due_date, a.rejection_reason,
                     false::bool,
-                    COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name), cl.name,
+                    COALESCE(c.first_name || ' ' || c.last_name, u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name, vu.first_name || ' ' || vu.last_name), cl.name,
                     p.first_name || ' ' || p.last_name, p.email,
                     sp.first_name || ' ' || sp.last_name, sp.email,
-                    COALESCE(u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name),
-                    COALESCE(u.email, au.email),
+                    COALESCE(u.first_name || ' ' || u.last_name, au.first_name || ' ' || au.last_name, vu.first_name || ' ' || vu.last_name),
+                    COALESCE(u.email, au.email, vu.email),
                     a.document_expires_on
              FROM document_request_assignments a
              JOIN document_requests r ON r.id=a.document_request_id
@@ -643,6 +647,8 @@ impl DocumentRequestDao {
              LEFT JOIN employees emp ON emp.id=a.employee_id
              LEFT JOIN users u ON u.id=emp.user_id
              LEFT JOIN users au ON au.id=a.admin_user_id
+             LEFT JOIN vendors vnd ON vnd.id=a.vendor_id
+             LEFT JOIN users vu ON vu.id=vnd.user_id
              WHERE a.school_id=$1 AND a.id = ANY($2)",
             &[&school_id, &assignment_ids],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;

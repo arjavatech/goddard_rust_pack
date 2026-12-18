@@ -429,6 +429,7 @@ pub async fn get_my_form_assignments(
 
 pub async fn get_employee_form_assignments(
     State(svc): State<Arc<EmployeeService>>,
+    Extension(auth): Extension<AuthContext>,
     Query(params): Query<EmployeeFormAssignmentQueryParams>,
 ) -> Result<impl IntoResponse, AppError> {
     if let Some(user_id) = params.user_id {
@@ -446,7 +447,8 @@ pub async fn get_employee_form_assignments(
         ));
     }
     if let Some(school_id) = params.school_id {
-        let assignments = svc.get_assignments_by_school(school_id).await?;
+        let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+        let assignments = svc.get_assignments_by_school(school_id, is_elevated).await?;
         return Ok((
             StatusCode::OK,
             Json(serde_json::to_value(assignments).unwrap_or_default()),

@@ -58,13 +58,13 @@ pub async fn create_student_form_assignment(
 // Get All Student Form Assignments by School (Protected - School Context)
 pub async fn get_assignments_by_school(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    Extension(_auth): Extension<AuthContext>,
+    Extension(auth): Extension<AuthContext>,
     Query(query): Query<GetStudentFormAssignmentsQuery>,
 ) -> Result<Json<Vec<StudentFormAssignmentResponse>>, AppError> {
     // Auth validated by jwt_or_api_key_admin_only middleware
-
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
     let assignments = service
-        .get_assignments_by_school(query.school_id)
+        .get_assignments_by_school(query.school_id, is_elevated)
         .await?;
 
     Ok(Json(assignments))

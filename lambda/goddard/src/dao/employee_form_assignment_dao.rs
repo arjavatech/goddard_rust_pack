@@ -424,7 +424,7 @@ impl EmployeeFormAssignmentDao {
         Ok(rows.iter().map(Self::row_to_assignment_with_template).collect())
     }
 
-    pub async fn get_assignments_by_school(&self, school_id: Uuid) -> Result<Vec<EmployeeFormAssignmentWithTemplate>, AppError> {
+    pub async fn get_assignments_by_school(&self, school_id: Uuid, is_elevated: bool) -> Result<Vec<EmployeeFormAssignmentWithTemplate>, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
@@ -443,8 +443,9 @@ impl EmployeeFormAssignmentDao {
              JOIN employee_form_templates t ON a.employee_form_template_id = t.id
              JOIN users u ON a.user_id = u.id
              WHERE a.school_id = $1 AND (a.is_active = true OR a.is_active IS NULL)
+               AND (a.is_secure = false OR $2 = true)
              ORDER BY a.assigned_at DESC",
-            &[&school_id],
+            &[&school_id, &is_elevated],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch assignments by school: {}", e)))?;
 
         Ok(rows.iter().map(Self::row_to_assignment_with_template).collect())

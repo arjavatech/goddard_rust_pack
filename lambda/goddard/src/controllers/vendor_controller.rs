@@ -13,6 +13,7 @@ use crate::error::error_types::AppError;
 use crate::middleware::auth::{
     check_permission_admin_or_superadmin, check_permission_school_access, AuthContext,
 };
+use crate::models::schema::UserRole;
 use crate::utils::ValidationUtils;
 use crate::models::document_request::{
     CompleteUploadRequest, FileAccessResponse, UploadIntentRequest, UploadIntentResponse,
@@ -372,6 +373,7 @@ pub async fn get_my_vendor_form_assignments(
 
 pub async fn get_vendor_form_assignments(
     State(svc): State<Arc<VendorService>>,
+    Extension(auth): Extension<AuthContext>,
     Query(params): Query<VendorFormAssignmentQueryParams>,
 ) -> Result<impl IntoResponse, AppError> {
     if let Some(user_id) = params.user_id {
@@ -389,7 +391,8 @@ pub async fn get_vendor_form_assignments(
         ));
     }
     if let Some(school_id) = params.school_id {
-        let assignments = svc.get_assignments_by_school(school_id).await?;
+        let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+        let assignments = svc.get_assignments_by_school(school_id, is_elevated).await?;
         return Ok((
             StatusCode::OK,
             Json(serde_json::to_value(assignments).unwrap_or_default()),

@@ -956,10 +956,11 @@ impl EmployeeService {
     pub async fn get_assignments_by_school(
         &self,
         school_id: Uuid,
+        is_elevated: bool,
     ) -> ApiResult<Vec<EmployeeFormAssignmentWithTemplate>> {
         self.ensure_enabled(school_id).await?;
         let mut assignments = self.employee_form_assignment_dao
-            .get_assignments_by_school(school_id)
+            .get_assignments_by_school(school_id, is_elevated)
             .await?;
         let s3_base_url = std::env::var("S3_BASE_URL").unwrap_or_default();
         for a in &mut assignments {

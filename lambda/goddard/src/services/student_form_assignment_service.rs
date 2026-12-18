@@ -173,10 +173,11 @@ impl StudentFormAssignmentService {
     pub async fn get_assignments_by_school(
         &self,
         school_id: Uuid,
+        is_elevated: bool,
     ) -> Result<Vec<StudentFormAssignmentResponse>, AppError> {
 
         let assignments = self.dao
-            .get_assignments_by_school(school_id)
+            .get_assignments_by_school(school_id, is_elevated)
             .await?;
 
         Ok(assignments.into_iter().map(|a| a.into()).collect())

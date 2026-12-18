@@ -41,6 +41,7 @@ pub struct UpdateConferenceRequest {
     pub description: Option<String>,
     pub conference_date: Option<NaiveDate>,
     pub image_url: Option<String>,
+    pub image_data: Option<String>,
     pub booking_close_at: Option<DateTime<Utc>>,
     pub classrooms: Option<Vec<ClassroomSlotsInput>>,
 }

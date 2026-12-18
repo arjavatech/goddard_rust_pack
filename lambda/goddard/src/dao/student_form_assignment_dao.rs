@@ -98,6 +98,7 @@ impl StudentFormAssignmentDao {
     pub async fn get_assignments_by_school(
         &self,
         school_id: Uuid,
+        is_elevated: bool,
     ) -> Result<Vec<StudentFormAssignment>, AppError> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(e.to_string()))?;
@@ -106,9 +107,10 @@ impl StudentFormAssignmentDao {
             r#"
             SELECT * FROM student_form_assignments
             WHERE school_id = $1 AND (is_active = true OR is_active IS NULL)
+              AND (is_secure = false OR $2 = true)
             ORDER BY assigned_at DESC
             "#,
-            &[&school_id],
+            &[&school_id, &is_elevated],
         )
         .await
         .map_err(|e| AppError::Database(e.to_string()))?;

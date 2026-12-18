@@ -155,9 +155,19 @@ impl ConferenceService {
 
     pub async fn update_conference(
         &self,
-        req: UpdateConferenceRequest,
+        mut req: UpdateConferenceRequest,
         auth: &AuthContext,
     ) -> ApiResult<ConferenceListItem> {
+        if req.image_url.is_none() {
+            if let Some(ref b64) = req.image_data {
+                use base64::Engine;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(b64)
+                    .map_err(|_| AppError::Validation("Invalid image_data encoding".to_string()))?;
+                let result = self.upload.upload_image("conference.jpg", "image/jpeg", bytes).await?;
+                req.image_url = Some(result.s3_url);
+            }
+        }
         if let Some(date) = req.conference_date {
             if date < Utc::now().date_naive() {
                 return Err(AppError::Validation("Conference date cannot be in the past".to_string()));

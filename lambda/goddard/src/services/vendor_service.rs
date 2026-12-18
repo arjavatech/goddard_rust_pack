@@ -722,9 +722,10 @@ impl VendorService {
     pub async fn get_assignments_by_school(
         &self,
         school_id: Uuid,
+        is_elevated: bool,
     ) -> ApiResult<Vec<VendorFormAssignmentWithTemplate>> {
         self.ensure_enabled(school_id).await?;
-        let all = self.employee_form_assignment_dao.get_assignments_by_school(school_id).await?;
+        let all = self.employee_form_assignment_dao.get_assignments_by_school(school_id, is_elevated).await?;
         let s3_base_url = std::env::var("S3_BASE_URL").unwrap_or_default();
         let mut result: Vec<VendorFormAssignmentWithTemplate> = all.into_iter()
             .filter(|a| a.vendor_id.is_some())

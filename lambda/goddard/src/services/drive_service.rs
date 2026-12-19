@@ -39,7 +39,7 @@ impl DriveService {
         match auth.role {
             UserRole::Admin => Ok("admin".to_string()),
             UserRole::SuperAdmin => {
-                Ok(requested.unwrap_or("admin").to_string())
+                Ok(requested.unwrap_or("superadmin").to_string())
             }
             _ => Err(AppError::Authorization("Drive access not permitted".into())),
         }

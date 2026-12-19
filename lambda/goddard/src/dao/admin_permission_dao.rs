@@ -17,7 +17,7 @@ impl AdminPermissionDao {
 
     /// SuperAdmin always passes; Admin must have the permission in users.permissions.
     pub async fn ensure_permission(&self, auth: &AuthContext, permission: &str) -> ApiResult<()> {
-        if matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if matches!(auth.role, UserRole::SuperAdmin) {
             return Ok(());
         }
         let client = self.pool.get().await
@@ -33,7 +33,7 @@ impl AdminPermissionDao {
 
     /// SuperAdmin always passes; Admin must have at least one of the given permissions.
     pub async fn ensure_any_permission(&self, auth: &AuthContext, permissions: &[&str]) -> ApiResult<()> {
-        if matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if matches!(auth.role, UserRole::SuperAdmin) {
             return Ok(());
         }
         if permissions.is_empty() {

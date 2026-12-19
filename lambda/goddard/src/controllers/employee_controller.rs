@@ -447,7 +447,7 @@ pub async fn get_employee_form_assignments(
         ));
     }
     if let Some(school_id) = params.school_id {
-        let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+        let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
         let assignments = svc.get_assignments_by_school(school_id, is_elevated).await?;
         return Ok((
             StatusCode::OK,
@@ -465,7 +465,7 @@ pub async fn get_employee_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     let items: Vec<EmployeeFormReviewQueueItem> = svc.get_review_queue(&query, is_elevated).await?;
     Ok((StatusCode::OK, Json(items)))
 }
@@ -486,7 +486,7 @@ pub async fn bulk_review_employee_form_assignments(
     Json(request): Json<BulkReviewEmployeeFormAssignmentRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &request.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     let result = svc.bulk_review_employee_form_assignments(request, auth.user_id, is_elevated).await?;
     Ok((StatusCode::OK, Json(result)))
 }
@@ -511,7 +511,7 @@ pub async fn bulk_delete_employee_form_assignments(
     Json(request): Json<BulkDeleteEmployeeFormAssignmentRequest>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &request.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     let result = svc.bulk_delete_employee_form_assignments(request, is_elevated).await?;
     Ok((StatusCode::OK, Json(result)))
 }
@@ -642,7 +642,7 @@ pub async fn get_employee_manual_pdf_url(
 ) -> Result<Json<FileAccessResponse>, AppError> {
     let id = ValidationUtils::validate_uuid(&id_str)?;
     check_permission_school_access(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated && svc.get_assignment_is_secure(id, q.school_id).await? {
         return Err(AppError::Authorization("Access to this secure assignment is restricted".to_string()));
     }
@@ -714,7 +714,7 @@ pub async fn list_employee_form_assignments_by_template(
     Query(q): Query<ListEmployeeFormsByTemplateQuery>,
 ) -> Result<Json<Vec<EmployeeFormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     Ok(Json(svc.list_form_assignments_by_template(&q, is_elevated).await?))
 }
 
@@ -745,7 +745,7 @@ pub async fn update_teacher_assignment_secure(
     Json(body): Json<UpdateEmployeeAssignmentSecureRequest>,
 ) -> Result<StatusCode, AppError> {
     check_permission_admin_or_superadmin(&auth, &body.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
     }
@@ -769,7 +769,7 @@ pub async fn bulk_secure_teacher_assignments(
     Json(body): Json<BulkEmployeeSecureRequest>,
 ) -> Result<Json<BulkEmployeeSecureResponse>, AppError> {
     check_permission_admin_or_superadmin(&auth, &body.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
     }

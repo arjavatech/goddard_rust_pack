@@ -342,7 +342,7 @@ pub fn validate_parent_access(auth: &AuthContext, requested_parent_id: &Uuid) ->
             }
             Ok(())
         }
-        UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => {
+        UserRole::Admin | UserRole::SuperAdmin => {
             // Admins can access any parent's data
             Ok(())
         }
@@ -357,7 +357,7 @@ pub fn validate_parent_access(auth: &AuthContext, requested_parent_id: &Uuid) ->
 
 pub fn check_permission_admin_or_superadmin(auth: &AuthContext, school_id: &Uuid) -> Result<(), AppError> {
     match auth.role {
-        UserRole::SuperAdmin | UserRole::Owner => Ok(()),
+        UserRole::SuperAdmin => Ok(()),
         UserRole::Admin if &auth.school_id == school_id => Ok(()),
         _ => Err(AppError::Authorization("Insufficient permissions".to_string())),
     }
@@ -373,7 +373,7 @@ pub fn check_permission_school_access(auth: &AuthContext, school_id: &Uuid) -> R
 
 pub fn check_permission_superadmin_only(auth: &AuthContext) -> Result<(), AppError> {
     match auth.role {
-        UserRole::SuperAdmin | UserRole::Owner => Ok(()),
+        UserRole::SuperAdmin => Ok(()),
         _ => Err(AppError::Authorization("SuperAdmin access required".to_string())),
     }
 }
@@ -421,7 +421,7 @@ pub fn extract_school_context(request: &Request) -> Result<&SchoolContext, AppEr
 // Simplified permission checks that use school context
 pub fn check_admin_or_superadmin_permission(auth: &AuthContext, school_context: &SchoolContext) -> Result<(), AppError> {
     match auth.role {
-        UserRole::SuperAdmin | UserRole::Owner => Ok(()),
+        UserRole::SuperAdmin => Ok(()),
         UserRole::Admin if auth.school_id == school_context.school_id => Ok(()),
         _ => Err(AppError::Authorization("Insufficient permissions".to_string())),
     }
@@ -489,7 +489,7 @@ async fn verify_jwt_with_supabase(jwt_token: &str) -> Result<AuthContext, AppErr
     let role = match role_str {
         "Admin" => UserRole::Admin,
         "SuperAdmin" => UserRole::SuperAdmin,
-        "Owner" => UserRole::Owner,
+        "Owner" => UserRole::SuperAdmin, // backward compat: legacy Owner sessions map to SuperAdmin
         "Parent" => UserRole::Parent,
         "Teacher" | "Employee" => UserRole::Teacher, // "Employee" kept as alias for existing sessions
         "Vendor" => UserRole::Vendor,
@@ -587,7 +587,7 @@ pub async fn jwt_or_api_key_admin_only(
 
             if let Some(auth_context) = auth_context_opt {
                 match auth_context.role {
-                    UserRole::Admin | UserRole::SuperAdmin | UserRole::Owner => {
+                    UserRole::Admin | UserRole::SuperAdmin => {
                         request.extensions_mut().insert(auth_context);
                         return Ok(next.run(request).await);
                     }
@@ -665,9 +665,8 @@ pub async fn jwt_or_api_key_superadmin_only(
     api_key_fallback(headers, request, next).await
 }
 
-/// SuperAdmin-or-Owner middleware — allows SuperAdmin and Owner roles.
-/// Used for endpoints that Owner should access with the same privileges as SuperAdmin,
-/// but Owner-management endpoints themselves stay on jwt_or_api_key_superadmin_only.
+/// SuperAdmin middleware — allows SuperAdmin role only.
+/// Function name retained for backward compatibility with existing route registrations.
 pub async fn jwt_or_api_key_superadmin_or_owner(
     headers: HeaderMap,
     mut request: Request,
@@ -694,14 +693,14 @@ pub async fn jwt_or_api_key_superadmin_or_owner(
 
             if let Some(auth_context) = auth_context_opt {
                 match auth_context.role {
-                    UserRole::SuperAdmin | UserRole::Owner => {
+                    UserRole::SuperAdmin => {
                         request.extensions_mut().insert(auth_context);
                         return Ok(next.run(request).await);
                     }
                     _ => {
                         let error_response = ErrorResponse {
                             success: false,
-                            message: "Access forbidden. SuperAdmin or Owner role required.".to_string(),
+                            message: "Access forbidden. SuperAdmin role required.".to_string(),
                             timestamp: chrono::Utc::now().to_rfc3339(),
                         };
                         return Err((

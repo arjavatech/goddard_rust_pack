@@ -508,7 +508,6 @@ impl TapTimeMappingService {
             crate::models::schema::UserRole::Teacher => "Teacher",
             crate::models::schema::UserRole::Admin => "Admin",
             crate::models::schema::UserRole::SuperAdmin => "SuperAdmin",
-            crate::models::schema::UserRole::Owner => "Owner",
             _ => return Err(AppError::Authorization("TapTime access not available for this role".into())),
         };
         self.supabase.set_taptime_access_claims(actor.user_id, actor.school_id, role_str).await

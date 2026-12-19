@@ -391,7 +391,7 @@ pub async fn get_vendor_form_assignments(
         ));
     }
     if let Some(school_id) = params.school_id {
-        let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+        let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
         let assignments = svc.get_assignments_by_school(school_id, is_elevated).await?;
         return Ok((
             StatusCode::OK,

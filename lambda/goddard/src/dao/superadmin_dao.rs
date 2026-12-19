@@ -4,16 +4,16 @@ use crate::dao::auth_dao::UserDetails;
 use crate::error::{AppError, ApiResult};
 
 #[derive(Clone)]
-pub struct OwnerDao {
+pub struct SuperAdminDao {
     pool: Pool,
 }
 
-impl OwnerDao {
+impl SuperAdminDao {
     pub fn new(pool: Pool) -> Self {
         Self { pool }
     }
 
-    pub async fn get_owners_by_school(&self, school_id: Uuid) -> ApiResult<Vec<UserDetails>> {
+    pub async fn get_superadmins_by_school(&self, school_id: Uuid) -> ApiResult<Vec<UserDetails>> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
@@ -25,19 +25,19 @@ impl OwnerDao {
                    u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions
             FROM users u
             LEFT JOIN auth.users au ON au.email = u.email
-            WHERE u.school_id = $1 AND u.role = 'Owner' AND (u.is_active = true OR u.is_active IS NULL)
+            WHERE u.school_id = $1 AND u.role = 'SuperAdmin' AND (u.is_active = true OR u.is_active IS NULL)
             ORDER BY u.first_name, u.last_name
         "#;
 
         let rows = client.query(query, &[&school_id]).await
-            .map_err(|e| AppError::Database(format!("Failed to query owners: {}", e)))?;
+            .map_err(|e| AppError::Database(format!("Failed to query superadmins: {}", e)))?;
 
-        let mut owners = Vec::new();
+        let mut superadmins = Vec::new();
         for row in rows {
             let created_at_naive: chrono::NaiveDateTime = row.get("created_at");
             let created_at = chrono::DateTime::<chrono::Utc>::from_naive_utc_and_offset(created_at_naive, chrono::Utc);
 
-            owners.push(UserDetails {
+            superadmins.push(UserDetails {
                 id: row.get("id"),
                 school_id: row.get("school_id"),
                 first_name: row.get("first_name"),
@@ -62,10 +62,10 @@ impl OwnerDao {
             });
         }
 
-        Ok(owners)
+        Ok(superadmins)
     }
 
-    pub async fn get_owner_by_id(&self, id: Uuid, school_id: Uuid) -> ApiResult<Option<UserDetails>> {
+    pub async fn get_superadmin_by_id(&self, id: Uuid, school_id: Uuid) -> ApiResult<Option<UserDetails>> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
@@ -76,11 +76,11 @@ impl OwnerDao {
                    u.taptime_employee_id, u.taptime_pin,
                    u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions
             FROM users u
-            WHERE u.id = $1 AND u.school_id = $2 AND u.role = 'Owner' AND (u.is_active = true OR u.is_active IS NULL)
+            WHERE u.id = $1 AND u.school_id = $2 AND u.role = 'SuperAdmin' AND (u.is_active = true OR u.is_active IS NULL)
         "#;
 
         let row_opt = client.query_opt(query, &[&id, &school_id]).await
-            .map_err(|e| AppError::Database(format!("Failed to get owner: {}", e)))?;
+            .map_err(|e| AppError::Database(format!("Failed to get superadmin: {}", e)))?;
 
         Ok(row_opt.map(|row| {
             let created_at_naive: chrono::NaiveDateTime = row.get("created_at");
@@ -111,7 +111,7 @@ impl OwnerDao {
         }))
     }
 
-    pub async fn update_owner(
+    pub async fn update_superadmin(
         &self,
         id: Uuid,
         school_id: Uuid,
@@ -132,7 +132,7 @@ impl OwnerDao {
                     ELSE metadata
                 END,
                 updated_at = NOW()
-            WHERE id = $1 AND school_id = $2 AND role = 'Owner' AND (is_active = true OR is_active IS NULL)
+            WHERE id = $1 AND school_id = $2 AND role = 'SuperAdmin' AND (is_active = true OR is_active IS NULL)
             RETURNING id, school_id, first_name, last_name, email, role,
                       COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number,
                       taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions
@@ -166,28 +166,38 @@ impl OwnerDao {
                     joined_on: None,
                 })
             }
-            Ok(None) => Err(AppError::NotFound("Owner not found".to_string())),
-            Err(e) => Err(AppError::Database(format!("Failed to update owner: {}", e))),
+            Ok(None) => Err(AppError::NotFound("SuperAdmin not found".to_string())),
+            Err(e) => Err(AppError::Database(format!("Failed to update superadmin: {}", e))),
         }
     }
 
-    pub async fn soft_delete_owner(&self, id: Uuid, school_id: Uuid) -> ApiResult<()> {
+    pub async fn soft_delete_superadmin(&self, id: Uuid, school_id: Uuid) -> ApiResult<()> {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let query = r#"
             UPDATE users
             SET is_active = false, updated_at = NOW()
-            WHERE id = $1 AND school_id = $2 AND role = 'Owner' AND (is_active = true OR is_active IS NULL)
+            WHERE id = $1 AND school_id = $2 AND role = 'SuperAdmin' AND (is_active = true OR is_active IS NULL)
         "#;
 
         let result = client.execute(query, &[&id, &school_id]).await
-            .map_err(|e| AppError::Database(format!("Failed to delete owner: {}", e)))?;
+            .map_err(|e| AppError::Database(format!("Failed to delete superadmin: {}", e)))?;
 
         if result == 0 {
-            return Err(AppError::NotFound("Owner not found or already deactivated".to_string()));
+            return Err(AppError::NotFound("SuperAdmin not found or already deactivated".to_string()));
         }
 
         Ok(())
+    }
+
+    pub async fn count_superadmins_for_school(&self, school_id: Uuid) -> ApiResult<i64> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        let row = client.query_one(
+            "SELECT COUNT(*) FROM users WHERE school_id = $1 AND role = 'SuperAdmin' AND (is_active = true OR is_active IS NULL)",
+            &[&school_id]
+        ).await.map_err(|e| AppError::Database(format!("Failed to count superadmins: {}", e)))?;
+        Ok(row.get::<_, i64>(0))
     }
 }

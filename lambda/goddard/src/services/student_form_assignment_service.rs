@@ -859,10 +859,10 @@ impl StudentFormAssignmentService {
             StudentFormAssignmentStatus::Approved | StudentFormAssignmentStatus::Rejected => {}
             _ => return Err(AppError::Validation("Review status must be 'approved' or 'rejected'".to_string())),
         }
-        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner);
+        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin);
         if !is_elevated && self.dao.has_any_secure(&request.assignment_ids).await? {
             return Err(AppError::Authorization(
-                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+                "Selection contains secure assignments. Only SuperAdmin can perform bulk actions on secure assignments.".to_string()
             ));
         }
         let updated_count = self.dao.bulk_review_student_form_assignments(&request, auth.user_id, is_elevated).await?;
@@ -877,10 +877,10 @@ impl StudentFormAssignmentService {
         if request.assignment_ids.is_empty() {
             return Err(AppError::Validation("Select at least one assignment".to_string()));
         }
-        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner);
+        let is_elevated = matches!(auth.role, crate::models::schema::UserRole::SuperAdmin);
         if !is_elevated && self.dao.has_any_secure(&request.assignment_ids).await? {
             return Err(AppError::Authorization(
-                "Selection contains secure assignments. Only SuperAdmin or Owner can perform bulk actions on secure assignments.".to_string()
+                "Selection contains secure assignments. Only SuperAdmin can perform bulk actions on secure assignments.".to_string()
             ));
         }
         let updated_count = self.dao.bulk_delete_student_form_assignments(&request).await?;

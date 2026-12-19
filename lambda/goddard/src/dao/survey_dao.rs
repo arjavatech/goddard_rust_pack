@@ -139,8 +139,8 @@ impl SurveyDao {
                AND ($2::text IS NULL OR s.status = $2) \
                AND ($3::text IS NULL \
                     OR ($3 = 'parents'   AND s.audience IN ('parents', 'classroom')) \
-                    OR ($3 = 'employees' AND s.audience IN ('employees', 'admins', 'all_staff', 'admin_leadership', 'owners_only', 'superadmin_only', 'vendors', 'employee_vendors', 'all_staff_full')) \
-                    OR ($3 NOT IN ('parents', 'employees') AND s.audience = $3)) \
+                    OR ($3 = 'teachers' AND s.audience IN ('teachers', 'admins', 'all_staff', 'admin_leadership', 'owners_only', 'superadmin_only', 'vendors', 'employee_vendors', 'all_staff_full')) \
+                    OR ($3 NOT IN ('parents', 'teachers') AND s.audience = $3)) \
              ORDER BY s.created_at DESC",
             Self::SURVEY_SELECT
         );
@@ -348,11 +348,10 @@ impl SurveyDao {
                           AND c.school_id = $2
                     )))"#
             }
-            UserRole::Teacher => "s.audience IN ('employees', 'all_staff', 'everyone', 'employee_vendors', 'all_staff_full')",
+            UserRole::Teacher => "s.audience IN ('teachers', 'all_staff', 'everyone', 'employee_vendors', 'all_staff_full')",
             UserRole::Vendor  => "s.audience IN ('vendors', 'employee_vendors', 'everyone', 'all_staff_full')",
             UserRole::Admin   => "s.audience IN ('all_staff', 'everyone', 'admins', 'admin_leadership', 'all_staff_full')",
             UserRole::SuperAdmin => "s.audience IN ('all_staff', 'everyone', 'admins', 'admin_leadership', 'superadmin_only', 'all_staff_full')",
-            UserRole::Owner   => "s.audience IN ('all_staff', 'everyone', 'admins', 'admin_leadership', 'owners_only', 'all_staff_full')",
         };
 
         // Audience sub-filter: maps semantic group values to the correct SQL fragment.
@@ -367,14 +366,13 @@ impl SurveyDao {
                                          AND e.classroom_id = s.classroom_id
                                          AND c.school_id = $2
                                    )))"#,
-            Some("employees")        => "s.audience IN ('employees', 'all_staff', 'employee_vendors', 'all_staff_full')",
+            Some("teachers")        => "s.audience IN ('teachers', 'all_staff', 'employee_vendors', 'all_staff_full')",
             Some("admins")          => "s.audience IN ('admins', 'admin_leadership', 'all_staff_full')",
             Some("all_staff")       => "s.audience IN ('all_staff', 'all_staff_full')",
             Some("everyone")        => "s.audience = 'everyone'",
             Some("classroom")       => "s.audience = 'classroom'",
             Some("vendors")         => "s.audience IN ('vendors', 'employee_vendors', 'all_staff_full')",
             Some("employee_vendors")=> "s.audience IN ('employee_vendors', 'all_staff_full')",
-            Some("owners_only")     => "s.audience IN ('owners_only', 'admin_leadership', 'all_staff_full')",
             Some("superadmin_only") => "s.audience IN ('superadmin_only', 'admin_leadership', 'all_staff_full')",
             Some("admin_leadership")=> "s.audience IN ('admin_leadership', 'all_staff_full')",
             Some("all_staff_full")  => "s.audience = 'all_staff_full'",
@@ -751,14 +749,14 @@ impl SurveyDao {
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 row.get(0)
             }
-            "employees" => {
+            "teachers" => {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT e.user_id)::bigint \
                      FROM employees e \
                      INNER JOIN users u ON u.id = e.user_id \
                      WHERE e.school_id = $1 \
                        AND (e.is_active = true OR e.is_active IS NULL) \
-                       AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
+                       AND u.role NOT IN ('Admin', 'SuperAdmin')",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 row.get(0)
@@ -770,7 +768,7 @@ impl SurveyDao {
                          WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) \
                          UNION \
                          SELECT u.id AS uid FROM users u \
-                         WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                         WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') \
                            AND (u.is_active = true OR u.is_active IS NULL)\
                      ) subq",
                     &[&school_id],
@@ -784,7 +782,7 @@ impl SurveyDao {
                          WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)\
                      ) + (\
                          SELECT COUNT(DISTINCT u.id) FROM users u \
-                         WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)\
+                         WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)\
                      ) + (\
                          SELECT COUNT(DISTINCT u.id) FROM users u \
                          WHERE u.school_id = $1 AND u.role IN ('Parent','primary-parent','secondary-parent') AND u.is_active = true\
@@ -818,16 +816,7 @@ impl SurveyDao {
                     0
                 }
             }
-            "owners_only" => {
-                let row = client.query_one(
-                    "SELECT COUNT(DISTINCT u.id)::bigint FROM users u \
-                     WHERE u.school_id = $1 AND u.role = 'Owner' \
-                       AND (u.is_active = true OR u.is_active IS NULL)",
-                    &[&school_id],
-                ).await.map_err(|e| AppError::Database(e.to_string()))?;
-                row.get(0)
-            }
-            "superadmin_only" => {
+            "owners_only" | "superadmin_only" => {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT u.id)::bigint FROM users u \
                      WHERE u.school_id = $1 AND u.role = 'SuperAdmin' \
@@ -839,7 +828,7 @@ impl SurveyDao {
             "admin_leadership" => {
                 let row = client.query_one(
                     "SELECT COUNT(DISTINCT u.id)::bigint FROM users u \
-                     WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                     WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') \
                        AND (u.is_active = true OR u.is_active IS NULL)",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
@@ -858,7 +847,7 @@ impl SurveyDao {
                     "SELECT COUNT(DISTINCT e.user_id)::bigint FROM employees e \
                      INNER JOIN users u ON u.id = e.user_id \
                      WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) \
-                       AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
+                       AND u.role NOT IN ('Admin', 'SuperAdmin')",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 let emp: i64 = emp_row.get(0);
@@ -875,7 +864,7 @@ impl SurveyDao {
                     "SELECT COUNT(DISTINCT e.user_id)::bigint FROM employees e \
                      INNER JOIN users u ON u.id = e.user_id \
                      WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL) \
-                       AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')",
+                       AND u.role NOT IN ('Admin', 'SuperAdmin')",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;
                 let emp: i64 = emp_row.get(0);
@@ -887,7 +876,7 @@ impl SurveyDao {
                 let ven: i64 = ven_row.get(0);
                 let adm_row = client.query_one(
                     "SELECT COUNT(DISTINCT u.id)::bigint FROM users u \
-                     WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') \
+                     WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') \
                        AND (u.is_active = true OR u.is_active IS NULL)",
                     &[&school_id],
                 ).await.map_err(|e| AppError::Database(e.to_string()))?;

@@ -140,7 +140,7 @@ impl DocumentRequestService {
         use crate::models::admin_permission::{STUDENT_DOCUMENTS, EMPLOYEE_DOCUMENTS, MANAGE_PARENTS, MANAGE_EMPLOYEES};
         use crate::models::schema::UserRole;
         let (school_id, audience) = self.dao.assignment_audience(assignment_id).await?;
-        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if !matches!(auth.role, UserRole::SuperAdmin) {
             if auth.school_id != school_id { return Err(AppError::Authorization("Access denied".into())); }
             if audience == "employee" {
                 self.admin_permissions.ensure_any_permission(auth, &[EMPLOYEE_DOCUMENTS, MANAGE_EMPLOYEES]).await?;

@@ -1,5 +1,5 @@
 pub mod admin_dao;
-pub mod owner_dao;
+pub mod superadmin_dao;
 pub mod admin_permission_dao;
 pub mod auth_dao;
 pub mod conference_dao;
@@ -28,7 +28,7 @@ pub mod student_form_assignment_dao;
 pub mod taptime_mapping_dao;
 pub mod vendor_dao;
 pub use admin_dao::AdminDao;
-pub use owner_dao::OwnerDao;
+pub use superadmin_dao::SuperAdminDao;
 pub use admin_permission_dao::AdminPermissionDao;
 pub use auth_dao::AuthDao;
 pub use conference_dao::ConferenceDao;

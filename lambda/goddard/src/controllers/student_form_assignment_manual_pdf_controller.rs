@@ -59,7 +59,7 @@ pub async fn get_student_manual_pdf_url(
 ) -> Result<Json<FileAccessResponse>, AppError> {
     let id = ValidationUtils::validate_uuid(&id_str)?;
     check_permission_school_access(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated && svc.get_assignment_is_secure(id, q.school_id).await? {
         return Err(AppError::Authorization("Access to this secure assignment is restricted".to_string()));
     }

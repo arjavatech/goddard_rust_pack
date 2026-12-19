@@ -116,7 +116,7 @@ impl EmployeeDao {
              LEFT JOIN auth.users au ON au.id = u.id
              LEFT JOIN offer_letters ol ON ol.employee_id = e.id AND ol.school_id = e.school_id AND ol.is_current = TRUE
              WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL OR e.offer_status IS NOT NULL)
-               AND (u.role IS NULL OR u.role NOT IN ('Admin', 'SuperAdmin', 'Owner'))
+               AND (u.role IS NULL OR u.role NOT IN ('Admin', 'SuperAdmin'))
              ORDER BY u.first_name ASC",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch employees: {}", e)))?;
@@ -267,11 +267,11 @@ impl EmployeeDao {
             "SELECT e.id, u.first_name, u.last_name, u.email, 'Teacher'::text AS role, 'employee'::text AS member_type
              FROM employees e JOIN users u ON u.id = e.user_id
              WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)
-               AND u.role NOT IN ('Admin', 'Owner', 'SuperAdmin')
+               AND u.role NOT IN ('Admin', 'SuperAdmin')
              UNION ALL
              SELECT u.id, u.first_name, u.last_name, u.email, u.role, 'admin'::text AS member_type
              FROM users u
-             WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
+             WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
              UNION ALL
              SELECT v.id, u.first_name, u.last_name, u.email, 'Vendor'::text AS role, 'vendor'::text AS member_type
              FROM vendors v JOIN users u ON u.id = v.user_id

@@ -76,7 +76,7 @@ impl OfferLetterDao {
                                        fillout_form_id, custom_fields, role, status, is_current, created_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
                COALESCE(
-                 (SELECT CASE WHEN u.role IN ('Admin', 'SuperAdmin', 'Owner') THEN 'admin' ELSE 'employee' END
+                 (SELECT CASE WHEN u.role IN ('Admin', 'SuperAdmin') THEN 'admin' ELSE 'employee' END
                   FROM employees e JOIN users u ON u.id = e.user_id WHERE e.id = $2 LIMIT 1),
                  'employee'
                ),

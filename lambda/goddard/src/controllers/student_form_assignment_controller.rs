@@ -62,7 +62,7 @@ pub async fn get_assignments_by_school(
     Query(query): Query<GetStudentFormAssignmentsQuery>,
 ) -> Result<Json<Vec<StudentFormAssignmentResponse>>, AppError> {
     // Auth validated by jwt_or_api_key_admin_only middleware
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     let assignments = service
         .get_assignments_by_school(query.school_id, is_elevated)
         .await?;
@@ -76,7 +76,7 @@ pub async fn get_student_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<Json<Vec<crate::models::form_review_queue::StudentFormReviewQueueItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     Ok(Json(service.get_review_queue(&query, is_elevated).await?))
 }
 
@@ -277,7 +277,7 @@ pub async fn update_student_assignment_secure(
     Json(body): Json<UpdateAssignmentSecureRequest>,
 ) -> Result<StatusCode, AppError> {
     check_permission_admin_or_superadmin(&auth, &body.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
     }
@@ -291,7 +291,7 @@ pub async fn list_form_assignments_by_template(
     Query(q): Query<ListByTemplateQuery>,
 ) -> Result<Json<Vec<FormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     Ok(Json(service.list_by_template(&q, is_elevated).await?))
 }
 
@@ -321,7 +321,7 @@ pub async fn bulk_secure_student_assignments(
     Json(body): Json<BulkSecureRequest>,
 ) -> Result<Json<BulkSecureResponse>, AppError> {
     check_permission_admin_or_superadmin(&auth, &body.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner);
+    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
     }

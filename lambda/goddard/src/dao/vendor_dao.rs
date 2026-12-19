@@ -66,7 +66,7 @@ impl VendorDao {
              JOIN users u ON v.user_id = u.id
              LEFT JOIN auth.users au ON au.id = u.id
              WHERE v.school_id = $1 AND v.is_active = true
-               AND (u.role IS NULL OR u.role NOT IN ('Admin', 'SuperAdmin', 'Owner'))
+               AND (u.role IS NULL OR u.role NOT IN ('Admin', 'SuperAdmin'))
              ORDER BY u.first_name ASC",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch vendors: {}", e)))?;
@@ -194,7 +194,7 @@ impl VendorDao {
              UNION ALL
              SELECT u.id, u.first_name, u.last_name, u.email, 'admin'::text AS member_type
              FROM users u
-             WHERE u.school_id = $1 AND u.role IN ('Admin', 'Owner', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
+             WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
              ORDER BY first_name, last_name",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to get school vendor members: {}", e)))?;

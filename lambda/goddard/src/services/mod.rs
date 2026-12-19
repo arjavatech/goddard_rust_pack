@@ -1,5 +1,5 @@
 pub mod admin_service;
-pub mod owner_service;
+pub mod superadmin_service;
 pub mod auth_service;
 pub mod conference_service;
 pub mod drive_service;
@@ -30,7 +30,7 @@ pub mod upload_service;
 pub mod vendor_service;
 
 pub use admin_service::AdminService;
-pub use owner_service::OwnerService;
+pub use superadmin_service::SuperAdminService;
 pub use auth_service::AuthService;
 pub use conference_service::ConferenceService;
 pub use drive_service::DriveService;

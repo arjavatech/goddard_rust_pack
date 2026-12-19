@@ -117,7 +117,7 @@ impl NavCountsDao {
                  AND (expires_at IS NULL OR expires_at > school_local_now($1)))      AS parent_surveys_active,
               (SELECT COUNT(*) FROM surveys
                WHERE school_id = $1 AND status = 'published' AND is_template = false
-                 AND audience IN ('employees', 'admins', 'all_staff')
+                 AND audience IN ('teachers', 'admins', 'all_staff')
                  AND (expires_at IS NULL OR expires_at > school_local_now($1)))      AS employee_surveys_active
             "#,
             &[&school_id, &user_id],
@@ -208,7 +208,7 @@ impl NavCountsDao {
                  AND dra.status = 'pending')                          AS docs_pending,
               (SELECT COUNT(*) FROM surveys
                WHERE school_id = $2 AND status = 'published' AND is_template = false
-                 AND audience IN ('employees', 'all_staff', 'everyone')
+                 AND audience IN ('teachers', 'all_staff', 'everyone')
                  AND is_anonymous = false
                  AND (expires_at IS NULL OR expires_at > school_local_now($2))
                  AND (SELECT created_at FROM users WHERE id = $1) <= published_at

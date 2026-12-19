@@ -455,13 +455,6 @@ impl AuthService {
             }
         };
 
-        // STEP 2: Block privileged role creation through the general admin invite endpoint
-        if matches!(request.role.as_deref(), Some("Owner") | Some("SuperAdmin")) {
-            return Err(AppError::Authorization(
-                "Use the dedicated owner management endpoint to create Owner accounts.".to_string()
-            ));
-        }
-
         // Block if email already belongs to a parent in this school
         if self.dao.email_exists_as_parent(&request.email, school_uuid).await? {
             return Err(AppError::Conflict(
@@ -521,7 +514,7 @@ impl AuthService {
 
         // Suppress for parent invites because the existing parent-invite flow goes
         // through a different path.
-        if matches!(role_str, "Admin" | "SuperAdmin" | "Owner") {
+        if matches!(role_str, "Admin" | "SuperAdmin") {
             self.fire_admin_added_notification(
                 school_uuid,
                 &user_id,
@@ -847,7 +840,7 @@ impl AuthService {
         request: UpdateAdminRequest,
     ) -> ApiResult<AdminUserResponse> {
         // Determine which user to update based on role
-        let target_user_id = if matches!(auth_role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner) {
+        let target_user_id = if matches!(auth_role, crate::models::schema::UserRole::SuperAdmin) {
             // SuperAdmin can update any admin if user_id provided in payload
             if let Some(ref uid) = request.user_id {
                 ValidationUtils::validate_uuid(uid)?;
@@ -862,7 +855,7 @@ impl AuthService {
         };
 
         // Only SuperAdmin can change permissions
-        let permissions_to_update = if matches!(auth_role, crate::models::schema::UserRole::SuperAdmin | crate::models::schema::UserRole::Owner) {
+        let permissions_to_update = if matches!(auth_role, crate::models::schema::UserRole::SuperAdmin) {
             request.permissions
         } else {
             None
@@ -1134,9 +1127,8 @@ impl AuthService {
             .map_err(|_| AppError::Authorization("No account found. Please contact your school administrator.".to_string()))?;
 
         let role = match user.role.as_str() {
-            "SuperAdmin" => crate::models::schema::UserRole::SuperAdmin,
+            "SuperAdmin" | "Owner" => crate::models::schema::UserRole::SuperAdmin, // "Owner" kept as alias for existing sessions
             "Admin"      => crate::models::schema::UserRole::Admin,
-            "Owner"      => crate::models::schema::UserRole::Owner,
             "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher, // "Employee" kept as alias for existing sessions
             _            => crate::models::schema::UserRole::Parent,
         };
@@ -1221,13 +1213,6 @@ impl AuthService {
     pub async fn change_user_role(&self, request: ChangeRoleRequest) -> ApiResult<ChangeRoleResponse> {
         ValidationUtils::validate_email(&request.email)?;
 
-        // Owner role changes must go through the owner management endpoints
-        if request.new_role == "Owner" {
-            return Err(AppError::Authorization(
-                "Cannot assign Owner role via this endpoint. Use the owner management endpoint.".to_string()
-            ));
-        }
-
         let allowed_roles = vec!["SuperAdmin", "Admin", "Teacher", "Parent", "primary-parent", "secondary-parent"];
         if !allowed_roles.contains(&request.new_role.as_str()) {
             return Err(AppError::Validation(format!(
@@ -1283,14 +1268,10 @@ impl AuthService {
     pub async fn impersonate_user(&self, target_user_id: uuid::Uuid) -> ApiResult<serde_json::Value> {
         let user = self.dao.get_user_by_id(target_user_id).await?;
 
-        if user.role.to_lowercase() == "superadmin" {
-            return Err(AppError::Authorization("Cannot impersonate a Super Admin account.".to_string()));
-        }
-
         let role = match user.role.as_str() {
+            "SuperAdmin"        => crate::models::schema::UserRole::SuperAdmin,
             "Admin"             => crate::models::schema::UserRole::Admin,
-            "Owner"             => crate::models::schema::UserRole::Owner,
-            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher, // "Employee" kept as alias for existing sessions
+            "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher,
             _                   => crate::models::schema::UserRole::Parent,
         };
 

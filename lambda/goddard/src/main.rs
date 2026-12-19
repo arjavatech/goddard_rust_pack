@@ -19,8 +19,8 @@ mod utils;
 use config::database::{get_db_pool, initialize_database};
 use controllers::{
     admin_controller::get_admin_dashboard_metrics,
-    owner_controller::{
-        delete_owner, invite_owner, list_owners, resend_owner_invite, update_owner,
+    superadmin_controller::{
+        delete_superadmin, invite_superadmin, list_superadmins, resend_superadmin_invite, update_superadmin,
     },
     auth_verification_controller::{
         clear_auth_table, create_invitation, create_invitation_enhanced, create_superadmin,
@@ -181,7 +181,7 @@ use dao::{
     AdminDao, AdminPermissionDao, AuthDao, ClassFormOverrideDao, ClassroomDao, ConferenceDao,
     DeviceTokenDao, DocumentRequestDao, DriveDao, EmployeeDao, EmployeeFormAssignmentDao,
     EmployeeFormSubmissionDao, EmployeeFormTemplateDao, EnrollmentDao, FormSubmissionDao,
-    FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, OwnerDao,
+    FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, SuperAdminDao,
     PortalDao, RequestDao, SchoolDao, StudentFormAssignmentDao, SurveyDao, TapTimeMappingDao,
     VendorDao,
 };
@@ -194,7 +194,7 @@ use services::{
     AdminService, AuthService, ClassFormOverrideService, ClassroomService, ConferenceService,
     DocumentRequestService, DriveService, EmailService, EmployeeService, EnrollmentService,
     FilloutService, FormSubmissionService, FormTemplateService, NotificationPushTrigger,
-    NotificationService, OfferLetterService, OwnerService, PortalService, RequestService,
+    NotificationService, OfferLetterService, SuperAdminService, PortalService, RequestService,
     SchoolService, StudentFormAssignmentService, SupabaseClient, SurveyService,
     TapTimeMappingService, TapTimeService, UploadService, VendorService,
 };
@@ -390,8 +390,8 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         school_dao.clone(),
     ));
 
-    let owner_service = Arc::new(OwnerService::new(
-        OwnerDao::new(pool.clone()),
+    let superadmin_service = Arc::new(SuperAdminService::new(
+        SuperAdminDao::new(pool.clone()),
         auth_dao.clone(),
         school_dao.clone(),
         supabase_client.clone(),
@@ -1793,28 +1793,28 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             post(copy_drive_item).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(drive_service)
-        // Owner Management APIs — read (all admins), writes (SuperAdmin + Owner)
+        // SuperAdmin Management APIs — read (all admins), writes (SuperAdmin only)
         .route(
-            "/owners",
-            get(list_owners).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            "/superadmins",
+            get(list_superadmins).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .route(
-            "/owners/invite",
-            post(invite_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+            "/superadmins/invite",
+            post(invite_superadmin).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
-            "/owners/resend-invite",
-            post(resend_owner_invite).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+            "/superadmins/resend-invite",
+            post(resend_superadmin_invite).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
-            "/owners/:id",
-            put(update_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+            "/superadmins/:id",
+            put(update_superadmin).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route(
-            "/owners/:id",
-            delete(delete_owner).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
+            "/superadmins/:id",
+            delete(delete_superadmin).layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
-        .with_state(owner_service)
+        .with_state(superadmin_service)
         // Offer Letter APIs
         .route(
             "/teachers/:employee_id/offer-letter",

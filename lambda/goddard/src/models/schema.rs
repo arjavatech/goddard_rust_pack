@@ -41,7 +41,6 @@ pub enum UserRole {
     Teacher,
     Admin,
     SuperAdmin,
-    Owner,
     Vendor,
 }
 

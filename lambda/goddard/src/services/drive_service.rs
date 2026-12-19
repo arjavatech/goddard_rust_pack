@@ -27,19 +27,19 @@ impl DriveService {
     }
 
     async fn check_access(&self, auth: &AuthContext) -> ApiResult<()> {
-        if !matches!(auth.role, UserRole::SuperAdmin | UserRole::Owner) {
+        if !matches!(auth.role, UserRole::SuperAdmin) {
             self.schools.ensure_feature_enabled(auth.school_id, SchoolFeature::Drive).await?;
         }
         Ok(())
     }
 
     /// Determine which shared drive to use based on role and optional caller preference.
-    /// Admins are always forced to their group drive. Owner/SuperAdmin can choose.
+    /// Admins are always forced to their group drive. SuperAdmin can choose.
     fn resolve_drive_type(&self, auth: &AuthContext, requested: Option<&str>) -> ApiResult<String> {
         match auth.role {
             UserRole::Admin => Ok("admin".to_string()),
-            UserRole::SuperAdmin | UserRole::Owner => {
-                Ok(requested.unwrap_or("owner").to_string())
+            UserRole::SuperAdmin => {
+                Ok(requested.unwrap_or("admin").to_string())
             }
             _ => Err(AppError::Authorization("Drive access not permitted".into())),
         }
@@ -51,7 +51,7 @@ impl DriveService {
             UserRole::Admin if drive_type != "admin" => {
                 Err(AppError::Authorization("Admins can only access the admin drive".into()))
             }
-            UserRole::SuperAdmin | UserRole::Owner | UserRole::Admin => Ok(()),
+            UserRole::SuperAdmin | UserRole::Admin => Ok(()),
             _ => Err(AppError::Authorization("Drive access not permitted".into())),
         }
     }

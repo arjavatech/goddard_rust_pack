@@ -97,7 +97,7 @@ impl RequestService {
         body.requester_role = match auth.role {
             UserRole::SuperAdmin => "superadmin".to_string(),
             UserRole::Admin      => "admin".to_string(),
-            UserRole::Teacher    => "employee".to_string(),
+            UserRole::Teacher    => "teacher".to_string(),
             UserRole::Vendor     => "vendor".to_string(),
             UserRole::Parent     => "parent".to_string(),
         };

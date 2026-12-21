@@ -55,8 +55,8 @@ impl DocumentRequestService {
     pub async fn assignment_school(&self, assignment_id:Uuid, user:Uuid, admin:bool)->ApiResult<Uuid>{Ok(self.dao.assignment_access(assignment_id,user,admin).await?.0)}
     pub async fn submission_assignment(&self, submission_id:Uuid)->ApiResult<Uuid>{self.dao.submission_assignment(submission_id).await}
     pub async fn is_assignment_secure(&self, assignment_id:Uuid)->ApiResult<bool>{self.dao.is_assignment_secure(assignment_id).await}
-    pub async fn update_assignment_secure(&self, assignment_id:Uuid, school_id:Uuid, is_secure:bool)->ApiResult<()>{self.dao.update_secure(assignment_id,school_id,is_secure).await}
-    pub async fn bulk_update_secure(&self, assignment_ids:&[Uuid], school_id:Uuid, is_secure:bool)->ApiResult<u64>{self.dao.bulk_update_secure(assignment_ids,school_id,is_secure).await}
+    pub async fn update_assignment_secure(&self, assignment_id:Uuid, school_id:Uuid, is_secure:bool, secured_by:Option<Uuid>)->ApiResult<()>{self.dao.update_secure(assignment_id,school_id,is_secure,secured_by).await}
+    pub async fn bulk_update_secure(&self, assignment_ids:&[Uuid], school_id:Uuid, is_secure:bool, secured_by:Option<Uuid>)->ApiResult<u64>{self.dao.bulk_update_secure(assignment_ids,school_id,is_secure,secured_by).await}
     pub async fn assignments(&self,q:&DocumentAssignmentQuery,user:Option<Uuid>,review:bool,is_elevated:bool)->ApiResult<PagedDocumentAssignments>{self.dao.list_assignments(q,user,review,is_elevated).await}
     pub async fn send_reminders(&self, request: DocumentReminderRequest, actor: Uuid) -> ApiResult<BulkEmailResponse> {
         if request.assignment_ids.is_empty() { return Err(AppError::Validation("Select at least one document assignment".into())); }

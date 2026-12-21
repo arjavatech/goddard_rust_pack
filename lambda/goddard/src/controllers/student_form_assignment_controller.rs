@@ -281,7 +281,8 @@ pub async fn update_student_assignment_secure(
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
     }
-    service.update_assignment_secure(id, body.school_id, body.is_secure).await?;
+    let secured_by = if body.is_secure { Some(auth.user_id) } else { None };
+    let _ = service.update_assignment_secure(id, body.school_id, body.is_secure, secured_by).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -310,9 +311,9 @@ pub async fn update_student_assignment_secure_self(
     Extension(auth): Extension<AuthContext>,
     Path(id): Path<Uuid>,
     Json(body): Json<UpdateAssignmentSecureRequest>,
-) -> Result<StatusCode, AppError> {
-    service.update_assignment_secure_self(id, body.school_id, body.is_secure, &auth).await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<impl axum::response::IntoResponse, AppError> {
+    let is_secure = service.update_assignment_secure_self(id, body.school_id, body.is_secure, &auth).await?;
+    Ok(Json(serde_json::json!({ "is_secure": is_secure })))
 }
 
 pub async fn bulk_secure_student_assignments(
@@ -325,6 +326,7 @@ pub async fn bulk_secure_student_assignments(
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
     }
-    let updated_count = service.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure).await?;
+    let secured_by = if body.is_secure { Some(auth.user_id) } else { None };
+    let updated_count = service.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure, secured_by).await?;
     Ok(Json(BulkSecureResponse { updated_count }))
 }

@@ -205,6 +205,7 @@ pub struct DocumentAssignmentItem {
     pub document_expires_on: Option<NaiveDate>,
     pub expiry_status: Option<String>,
     pub is_secure: bool,
+    pub secured_by_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

@@ -422,7 +422,7 @@ impl EmployeeFormAssignmentDao {
              FROM employee_form_assignments a
              JOIN employee_form_templates t ON a.employee_form_template_id = t.id
              JOIN users u ON a.user_id = u.id
-             WHERE a.employee_id = $1 AND (a.is_active = true OR a.is_active IS NULL)
+             WHERE (a.employee_id = $1 OR a.user_id = $1) AND (a.is_active = true OR a.is_active IS NULL)
              ORDER BY a.assigned_at DESC",
             &[&employee_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch assignments by employee: {}", e)))?;
@@ -467,10 +467,12 @@ impl EmployeeFormAssignmentDao {
                    COALESCE(s.edit_link, a.recent_edit_link) AS recent_edit_link,
                    COALESCE(s.pdf_link, a.recent_pdf_link) AS recent_pdf_link,
                    u.first_name AS employee_first_name, u.last_name AS employee_last_name, u.email AS employee_email,
-                   a.submission_source, a.manual_pdf_uploaded_at, u.role AS user_role
+                   a.submission_source, a.manual_pdf_uploaded_at, u.role AS user_role,
+                   sb.first_name || ' ' || sb.last_name AS secured_by_name
             FROM employee_form_assignments a
             JOIN employee_form_templates t ON t.id = a.employee_form_template_id
             JOIN users u ON u.id = a.user_id
+            LEFT JOIN users sb ON sb.id = a.secured_by
             LEFT JOIN LATERAL (
                 SELECT submitted_at, edit_link, pdf_link
                 FROM employee_form_submissions
@@ -497,6 +499,7 @@ impl EmployeeFormAssignmentDao {
             submission_source: row.try_get("submission_source").ok(),
             manual_pdf_uploaded_at: row.try_get("manual_pdf_uploaded_at").ok(),
             assignee_type: { let r: String = row.get("user_role"); match r.as_str() { "Admin" => "admin", "SuperAdmin" => "super_admin", "Vendor" => "vendor", _ => "employee" }.to_string() },
+            secured_by_name: row.try_get("secured_by_name").ok(),
         }).collect())
     }
 
@@ -1168,11 +1171,12 @@ impl EmployeeFormAssignmentDao {
         }).collect())
     }
 
-    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), AppError> {
+    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<(), AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
         client.execute(
-            "UPDATE employee_form_assignments SET is_secure = $1 WHERE id = $2 AND school_id = $3",
-            &[&is_secure, &id, &school_id],
+            "UPDATE employee_form_assignments SET is_secure = $1, secured_by = CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at = CASE WHEN $1 THEN NOW() ELSE NULL END WHERE id = $2 AND school_id = $3",
+            &[&is_secure, &id, &school_id, &secured_by_val],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }
@@ -1195,11 +1199,12 @@ impl EmployeeFormAssignmentDao {
         Ok(row.and_then(|r| r.try_get::<_, Uuid>("user_id").ok()))
     }
 
-    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, AppError> {
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<u64, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
         let n = client.execute(
-            "UPDATE employee_form_assignments SET is_secure = $1 WHERE id = ANY($2) AND school_id = $3",
-            &[&is_secure, &assignment_ids, &school_id],
+            "UPDATE employee_form_assignments SET is_secure = $1, secured_by = CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at = CASE WHEN $1 THEN NOW() ELSE NULL END WHERE id = ANY($2) AND school_id = $3",
+            &[&is_secure, &assignment_ids, &school_id, &secured_by_val],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(n)
     }

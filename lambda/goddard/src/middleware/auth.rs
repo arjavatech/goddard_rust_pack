@@ -490,7 +490,7 @@ async fn verify_jwt_with_supabase(jwt_token: &str) -> Result<AuthContext, AppErr
         "Admin" => UserRole::Admin,
         "SuperAdmin" => UserRole::SuperAdmin,
         "Owner" => UserRole::SuperAdmin, // backward compat: legacy Owner sessions map to SuperAdmin
-        "Parent" => UserRole::Parent,
+        "Parent" | "primary-parent" | "secondary-parent" => UserRole::Parent,
         "Teacher" | "Employee" => UserRole::Teacher, // "Employee" kept as alias for existing sessions
         "Vendor" => UserRole::Vendor,
         _ => {

@@ -749,7 +749,8 @@ pub async fn update_teacher_assignment_secure(
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to change secure flag".to_string()));
     }
-    svc.update_assignment_secure(id, body.school_id, body.is_secure).await?;
+    let secured_by = if body.is_secure { Some(auth.user_id) } else { None };
+    svc.update_assignment_secure(id, body.school_id, body.is_secure, secured_by).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -773,6 +774,7 @@ pub async fn bulk_secure_teacher_assignments(
     if !is_elevated {
         return Err(AppError::Authorization("Elevated access required to bulk update secure flag".to_string()));
     }
-    let updated_count = svc.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure).await?;
+    let secured_by = if body.is_secure { Some(auth.user_id) } else { None };
+    let updated_count = svc.bulk_update_secure(&body.assignment_ids, body.school_id, body.is_secure, secured_by).await?;
     Ok(Json(BulkEmployeeSecureResponse { updated_count }))
 }

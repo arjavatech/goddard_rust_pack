@@ -35,6 +35,7 @@ pub struct StudentFormReviewQueueItem {
     pub classroom_id: Option<Uuid>,
     pub classroom_name: Option<String>,
     pub submission_source: Option<String>,
+    pub secured_by_name: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -56,4 +57,5 @@ pub struct EmployeeFormReviewQueueItem {
     pub submission_source: Option<String>,
     pub manual_pdf_uploaded_at: Option<chrono::NaiveDateTime>,
     pub assignee_type: String,
+    pub secured_by_name: Option<String>,
 }

@@ -349,7 +349,7 @@ impl SurveyDao {
                     )))"#
             }
             UserRole::Teacher => "s.audience IN ('teachers', 'all_staff', 'everyone', 'employee_vendors', 'all_staff_full')",
-            UserRole::Vendor  => "s.audience IN ('vendors', 'employee_vendors', 'everyone', 'all_staff_full')",
+            UserRole::Vendor  => "s.audience IN ('vendors', 'employee_vendors', 'everyone', 'all_staff', 'all_staff_full')",
             UserRole::Admin   => "s.audience IN ('all_staff', 'everyone', 'admins', 'admin_leadership', 'all_staff_full')",
             UserRole::SuperAdmin => "s.audience IN ('all_staff', 'everyone', 'admins', 'admin_leadership', 'superadmin_only', 'all_staff_full')",
         };

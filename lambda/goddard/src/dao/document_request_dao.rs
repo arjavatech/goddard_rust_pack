@@ -353,13 +353,15 @@ impl DocumentRequestDao {
                 ELSE 'valid'
               END AS expiry_status,
               a.vendor_id,
-              a.is_secure
+              a.is_secure,
+              sb.first_name || ' ' || sb.last_name AS secured_by_name
               FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id
               LEFT JOIN children c ON c.id=a.child_id LEFT JOIN enrollments e ON e.id=a.enrollment_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN classrooms cl ON cl.id=e.classroom_id
               LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id
               LEFT JOIN users au ON au.id=a.admin_user_id
               LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id
               LEFT JOIN document_submissions s ON s.id=a.latest_submission_id
+              LEFT JOIN users sb ON sb.id=a.secured_by
               WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5)
                 AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%')
                 AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7))
@@ -379,6 +381,7 @@ impl DocumentRequestDao {
         validity_period_value:row.try_get(30).ok().flatten(),validity_period_unit:row.try_get(31).ok().flatten(),document_issued_on:row.try_get(32).ok().flatten(),document_expires_on:row.try_get(33).ok().flatten(),expiry_status:row.try_get(34).ok().flatten(),
         vendor_id:row.try_get(35).ok().flatten(),
         is_secure:row.try_get(36).unwrap_or(false),
+        secured_by_name:row.try_get(37).ok().flatten(),
     }}
 
     pub async fn assignment_access(&self, assignment_id: Uuid, user_id: Uuid, admin: bool) -> ApiResult<(Uuid,String,String)> {
@@ -545,20 +548,22 @@ impl DocumentRequestDao {
         Ok(row.map(|r| r.get::<_, bool>(0)).unwrap_or(false))
     }
 
-    pub async fn update_secure(&self, assignment_id: Uuid, school_id: Uuid, is_secure: bool) -> ApiResult<()> {
+    pub async fn update_secure(&self, assignment_id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> ApiResult<()> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
         client.execute(
-            "UPDATE document_request_assignments SET is_secure=$1, updated_at=NOW() WHERE id=$2 AND school_id=$3",
-            &[&is_secure, &assignment_id, &school_id],
+            "UPDATE document_request_assignments SET is_secure=$1, secured_by=CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at=CASE WHEN $1 THEN NOW() ELSE NULL END, updated_at=NOW() WHERE id=$2 AND school_id=$3",
+            &[&is_secure, &assignment_id, &school_id, &secured_by_val],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())
     }
 
-    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> ApiResult<u64> {
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> ApiResult<u64> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
         let n = client.execute(
-            "UPDATE document_request_assignments SET is_secure=$1, updated_at=NOW() WHERE id = ANY($2) AND school_id=$3",
-            &[&is_secure, &assignment_ids, &school_id],
+            "UPDATE document_request_assignments SET is_secure=$1, secured_by=CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at=CASE WHEN $1 THEN NOW() ELSE NULL END, updated_at=NOW() WHERE id = ANY($2) AND school_id=$3",
+            &[&is_secure, &assignment_ids, &school_id, &secured_by_val],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(n)
     }

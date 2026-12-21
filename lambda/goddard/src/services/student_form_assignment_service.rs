@@ -825,15 +825,16 @@ impl StudentFormAssignmentService {
         self.dao.list_by_template(q, is_elevated).await
     }
 
-    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), AppError> {
-        self.dao.update_secure(id, school_id, is_secure).await
+    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<bool, AppError> {
+        self.dao.update_secure(id, school_id, is_secure, secured_by).await
     }
 
-    pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> Result<(), AppError> {
+    pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> Result<bool, AppError> {
+        let secured_by = if is_secure { Some(auth.user_id) } else { None };
         let owner_ids = self.dao.get_assignment_user_id(id, school_id).await?;
         match owner_ids {
-            Some((primary, _)) if primary == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
-            Some((_, Some(secondary))) if secondary == auth.user_id => self.dao.update_secure(id, school_id, is_secure).await,
+            Some((primary, _)) if primary == auth.user_id => self.dao.update_secure(id, school_id, is_secure, secured_by).await,
+            Some((_, Some(secondary))) if secondary == auth.user_id => self.dao.update_secure(id, school_id, is_secure, secured_by).await,
             _ => Err(AppError::Authorization("You can only update secure flag on your own assignments".to_string())),
         }
     }
@@ -842,8 +843,8 @@ impl StudentFormAssignmentService {
         self.dao.get_assignment_is_secure(id, school_id).await
     }
 
-    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, AppError> {
-        self.dao.bulk_update_secure(assignment_ids, school_id, is_secure).await
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<u64, AppError> {
+        self.dao.bulk_update_secure(assignment_ids, school_id, is_secure, secured_by).await
     }
 
     pub async fn bulk_review(

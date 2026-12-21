@@ -1403,14 +1403,15 @@ impl EmployeeService {
         self.employee_form_assignment_dao.list_by_template(q, is_elevated).await
     }
 
-    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> ApiResult<()> {
-        self.employee_form_assignment_dao.update_secure(id, school_id, is_secure).await
+    pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> ApiResult<()> {
+        self.employee_form_assignment_dao.update_secure(id, school_id, is_secure, secured_by).await
     }
 
     pub async fn update_assignment_secure_self(&self, id: Uuid, school_id: Uuid, is_secure: bool, auth: &crate::middleware::auth::AuthContext) -> ApiResult<()> {
+        let secured_by = if is_secure { Some(auth.user_id) } else { None };
         let owner_user_id = self.employee_form_assignment_dao.get_assignment_user_id(id, school_id).await?;
         match owner_user_id {
-            Some(uid) if uid == auth.user_id => self.employee_form_assignment_dao.update_secure(id, school_id, is_secure).await,
+            Some(uid) if uid == auth.user_id => self.employee_form_assignment_dao.update_secure(id, school_id, is_secure, secured_by).await,
             _ => Err(AppError::Authorization("You can only update secure flag on your own assignments".to_string())),
         }
     }
@@ -1419,8 +1420,8 @@ impl EmployeeService {
         self.employee_form_assignment_dao.get_assignment_is_secure(id, school_id).await
     }
 
-    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> ApiResult<u64> {
-        self.employee_form_assignment_dao.bulk_update_secure(assignment_ids, school_id, is_secure).await
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> ApiResult<u64> {
+        self.employee_form_assignment_dao.bulk_update_secure(assignment_ids, school_id, is_secure, secured_by).await
     }
 
     pub async fn assign_admin_form(

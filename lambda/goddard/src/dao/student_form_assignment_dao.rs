@@ -132,13 +132,15 @@ impl StudentFormAssignmentDao {
                    c.first_name AS student_first_name, c.last_name AS student_last_name,
                    parent.first_name AS parent_first_name, parent.last_name AS parent_last_name,
                    parent.email AS parent_email, cl.id AS classroom_id, cl.name AS classroom_name,
-                   sfa.submission_source
+                   sfa.submission_source,
+                   sb.first_name || ' ' || sb.last_name AS secured_by_name
             FROM student_form_assignments sfa
             JOIN form_templates ft ON ft.id = sfa.form_template_id
             JOIN children c ON c.id = sfa.child_id
             JOIN users parent ON parent.id = c.parent_id
             LEFT JOIN enrollments e ON e.id = sfa.enrollment_id
             LEFT JOIN classrooms cl ON cl.id = e.classroom_id
+            LEFT JOIN users sb ON sb.id = sfa.secured_by
             LEFT JOIN LATERAL (
                 SELECT submitted_at, edit_link, pdf_link
                 FROM form_submissions
@@ -168,6 +170,7 @@ impl StudentFormAssignmentDao {
             parent_last_name: row.get("parent_last_name"), parent_email: row.get("parent_email"),
             classroom_id: row.get("classroom_id"), classroom_name: row.get("classroom_name"),
             submission_source: row.try_get("submission_source").ok(),
+            secured_by_name: row.try_get("secured_by_name").ok(),
         }).collect())
     }
 
@@ -1483,13 +1486,14 @@ impl StudentFormAssignmentDao {
         }).collect())
     }
 
-    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool) -> Result<(), crate::error::AppError> {
+    pub async fn update_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<bool, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
-        client.execute(
-            "UPDATE student_form_assignments SET is_secure = $1 WHERE id = $2 AND school_id = $3",
-            &[&is_secure, &id, &school_id],
-        ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
-        Ok(())
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
+        let row = client.query_one(
+            "UPDATE student_form_assignments SET is_secure = $1, secured_by = CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at = CASE WHEN $1 THEN NOW() ELSE NULL END WHERE id = $2 AND school_id = $3 RETURNING is_secure",
+            &[&is_secure, &id, &school_id, &secured_by_val],
+        ).await.map_err(|_| crate::error::AppError::NotFound(format!("Assignment {} not found", id)))?;
+        Ok(row.get("is_secure"))
     }
 
     pub async fn get_assignment_is_secure(&self, id: Uuid, school_id: Uuid) -> Result<bool, crate::error::AppError> {
@@ -1514,11 +1518,12 @@ impl StudentFormAssignmentDao {
         }))
     }
 
-    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool) -> Result<u64, crate::error::AppError> {
+    pub async fn bulk_update_secure(&self, assignment_ids: &[Uuid], school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<u64, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
+        let secured_by_val: Option<Uuid> = if is_secure { secured_by } else { None };
         let n = client.execute(
-            "UPDATE student_form_assignments SET is_secure = $1 WHERE id = ANY($2) AND school_id = $3",
-            &[&is_secure, &assignment_ids, &school_id],
+            "UPDATE student_form_assignments SET is_secure = $1, secured_by = CASE WHEN $1 THEN $4::uuid ELSE NULL::uuid END, secured_at = CASE WHEN $1 THEN NOW() ELSE NULL END WHERE id = ANY($2) AND school_id = $3",
+            &[&is_secure, &assignment_ids, &school_id, &secured_by_val],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(n)
     }

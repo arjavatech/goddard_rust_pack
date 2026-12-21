@@ -227,4 +227,33 @@ impl NavCountsDao {
             conferences_available: 0,
         })
     }
+
+    /// Single COUNT subquery for a vendor's pending survey badge.
+    pub async fn get_vendor_counts(&self, user_id: Uuid, school_id: Uuid) -> Result<MyNavCounts, AppError> {
+        let client = self.pool.get().await
+            .map_err(|e: deadpool_postgres::PoolError| AppError::Database(e.to_string()))?;
+        let row = client.query_one(
+            r#"
+            SELECT
+              (SELECT COUNT(*) FROM surveys
+               WHERE school_id = $2 AND status = 'published' AND is_template = false
+                 AND audience IN ('vendors', 'employee_vendors', 'everyone', 'all_staff_full')
+                 AND is_anonymous = false
+                 AND (expires_at IS NULL OR expires_at > school_local_now($2))
+                 AND COALESCE((SELECT created_at FROM users WHERE id = $1), '-infinity'::timestamp) <= published_at
+                 AND NOT EXISTS (
+                   SELECT 1 FROM survey_responses
+                   WHERE survey_id = surveys.id AND respondent_id = $1
+                 ))                                                    AS surveys_pending
+            "#,
+            &[&user_id, &school_id],
+        ).await.map_err(|e: tokio_postgres::Error| AppError::Database(e.to_string()))?;
+
+        Ok(MyNavCounts {
+            forms_pending: 0,
+            docs_pending:  0,
+            surveys_pending: row.get::<_, i64>(0),
+            conferences_available: 0,
+        })
+    }
 }

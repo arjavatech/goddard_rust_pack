@@ -25,6 +25,7 @@ pub async fn get_my_nav_counts(
 ) -> Result<impl IntoResponse, AppError> {
     let counts = match auth.role {
         UserRole::Teacher => dao.get_employee_counts(auth.user_id, auth.school_id).await?,
+        UserRole::Vendor  => dao.get_vendor_counts(auth.user_id, auth.school_id).await?,
         _ => dao.get_parent_counts(auth.user_id, auth.school_id).await?,
     };
     Ok(ResponseUtils::success(counts))

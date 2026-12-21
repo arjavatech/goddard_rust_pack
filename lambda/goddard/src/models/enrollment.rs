@@ -301,6 +301,8 @@ pub struct FormStatus {
     pub approved_form_name: Option<String>,
     #[serde(default)]
     pub form_academic_year: Option<String>,
+    #[serde(default)]
+    pub is_secure: bool,
 }
 
 #[derive(Debug, Serialize)]

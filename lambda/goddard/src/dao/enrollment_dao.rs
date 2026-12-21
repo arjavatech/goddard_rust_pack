@@ -667,7 +667,8 @@ impl EnrollmentDao {
                     sfa.manual_pdf_storage_key,
                     sfa.manual_pdf_uploaded_at,
                     sfa.approved_form_name,
-                    sfa.form_academic_year
+                    sfa.form_academic_year,
+                    COALESCE(sfa.is_secure, false) as is_secure
                 FROM users u
                 LEFT JOIN auth.users au ON au.email = u.email
                 INNER JOIN children c ON (c.parent_id = u.id OR c.secondary_parent_id = u.id)
@@ -731,7 +732,8 @@ impl EnrollmentDao {
                                 'manual_pdf_storage_key', manual_pdf_storage_key,
                                 'manual_pdf_uploaded_at', manual_pdf_uploaded_at,
                                 'approved_form_name', approved_form_name,
-                                'form_academic_year', form_academic_year
+                                'form_academic_year', form_academic_year,
+                                'is_secure', is_secure
                             )
                         ELSE NULL END
                     ) FILTER (WHERE form_template_id IS NOT NULL),
@@ -898,7 +900,8 @@ impl EnrollmentDao {
                                 'status', COALESCE(sfa.status, 'incomplete'),
                                 'assigned_at', TO_CHAR(sfa.assigned_at, 'DD-MM-YYYY'),
                                 'due_date', TO_CHAR(ft.due_date, 'DD-MM-YYYY'),
-                                'assignment_id', sfa.id
+                                'assignment_id', sfa.id,
+                                'is_secure', COALESCE(sfa.is_secure, false)
                             )
                         )
                         FROM student_form_assignments sfa

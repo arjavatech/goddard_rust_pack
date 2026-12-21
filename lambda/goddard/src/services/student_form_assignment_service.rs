@@ -66,8 +66,8 @@ impl StudentFormAssignmentService {
         Ok(assignment.into())
     }
 
-    pub async fn get_review_queue(&self, query: &FormReviewQueueQuery, is_elevated: bool) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
-        let mut items = self.dao.get_review_queue(query.school_id, is_elevated).await?;
+    pub async fn get_review_queue(&self, query: &FormReviewQueueQuery) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
+        let mut items = self.dao.get_review_queue(query.school_id).await?;
         if let Some(classroom_id) = query.classroom_id {
             items.retain(|item| item.classroom_id == Some(classroom_id));
         }

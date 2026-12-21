@@ -457,7 +457,7 @@ impl EmployeeFormAssignmentDao {
         Ok(rows.iter().map(Self::row_to_assignment_with_template).collect())
     }
 
-    pub async fn get_review_queue(&self, school_id: Uuid, is_elevated: bool) -> Result<Vec<EmployeeFormReviewQueueItem>, AppError> {
+    pub async fn get_review_queue(&self, school_id: Uuid) -> Result<Vec<EmployeeFormReviewQueueItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
         let rows = client.query(
             r#"
@@ -484,10 +484,9 @@ impl EmployeeFormAssignmentDao {
             WHERE a.school_id = $1
               AND a.status IN ('in_progress', 'manually_uploaded')
               AND (a.is_active = true OR a.is_active IS NULL)
-              AND (a.is_secure = false OR $2 = true)
             ORDER BY COALESCE(s.submitted_at, a.updated_at, a.assigned_at) DESC
             "#,
-            &[&school_id, &is_elevated],
+            &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch employee review queue: {}", e)))?;
         Ok(rows.into_iter().map(|row| EmployeeFormReviewQueueItem {
             assignment_id: row.get("assignment_id"), school_id: row.get("school_id"), employee_id: row.get::<_, Option<Uuid>>("employee_id"),

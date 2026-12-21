@@ -61,10 +61,9 @@ pub async fn get_assignments_by_school(
     Extension(auth): Extension<AuthContext>,
     Query(query): Query<GetStudentFormAssignmentsQuery>,
 ) -> Result<Json<Vec<StudentFormAssignmentResponse>>, AppError> {
-    // Auth validated by jwt_or_api_key_admin_only middleware
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
+    // Auth validated by jwt_or_api_key_admin_only middleware; admin can see all assignments
     let assignments = service
-        .get_assignments_by_school(query.school_id, is_elevated)
+        .get_assignments_by_school(query.school_id, true)
         .await?;
 
     Ok(Json(assignments))
@@ -76,8 +75,7 @@ pub async fn get_student_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<Json<Vec<crate::models::form_review_queue::StudentFormReviewQueueItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
-    Ok(Json(service.get_review_queue(&query, is_elevated).await?))
+    Ok(Json(service.get_review_queue(&query).await?))
 }
 
 // Update Student Form Assignment (Protected - Admin/SuperAdmin)

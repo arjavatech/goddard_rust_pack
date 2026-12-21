@@ -447,8 +447,8 @@ pub async fn get_employee_form_assignments(
         ));
     }
     if let Some(school_id) = params.school_id {
-        let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
-        let assignments = svc.get_assignments_by_school(school_id, is_elevated).await?;
+        // Admin-only endpoint; always show all assignments including secure
+        let assignments = svc.get_assignments_by_school(school_id, true).await?;
         return Ok((
             StatusCode::OK,
             Json(serde_json::to_value(assignments).unwrap_or_default()),
@@ -465,8 +465,7 @@ pub async fn get_employee_form_review_queue(
     Query(query): Query<FormReviewQueueQuery>,
 ) -> Result<impl IntoResponse, AppError> {
     check_permission_admin_or_superadmin(&auth, &query.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
-    let items: Vec<EmployeeFormReviewQueueItem> = svc.get_review_queue(&query, is_elevated).await?;
+    let items: Vec<EmployeeFormReviewQueueItem> = svc.get_review_queue(&query).await?;
     Ok((StatusCode::OK, Json(items)))
 }
 

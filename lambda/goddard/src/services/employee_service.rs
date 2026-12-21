@@ -976,11 +976,10 @@ impl EmployeeService {
     pub async fn get_review_queue(
         &self,
         query: &FormReviewQueueQuery,
-        is_elevated: bool,
     ) -> ApiResult<Vec<EmployeeFormReviewQueueItem>> {
         let mut items = self
             .employee_form_assignment_dao
-            .get_review_queue(query.school_id, is_elevated)
+            .get_review_queue(query.school_id)
             .await?;
         if let Some(form_template_id) = query.form_template_id {
             items.retain(|item| item.form_template_id == form_template_id);

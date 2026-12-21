@@ -120,7 +120,7 @@ impl StudentFormAssignmentDao {
             .collect()
     }
 
-    pub async fn get_review_queue(&self, school_id: Uuid, is_elevated: bool) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
+    pub async fn get_review_queue(&self, school_id: Uuid) -> Result<Vec<StudentFormReviewQueueItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
@@ -152,10 +152,9 @@ impl StudentFormAssignmentDao {
             WHERE sfa.school_id = $1
               AND sfa.status IN ('in_progress', 'manually_uploaded')
               AND (sfa.is_active = true OR sfa.is_active IS NULL)
-              AND (sfa.is_secure = false OR $2 = true)
             ORDER BY COALESCE(fs.submitted_at, sfa.updated_at, sfa.assigned_at) DESC
             "#,
-            &[&school_id, &is_elevated],
+            &[&school_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
         Ok(rows.into_iter().map(|row| StudentFormReviewQueueItem {

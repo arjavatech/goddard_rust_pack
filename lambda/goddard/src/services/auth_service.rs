@@ -1130,6 +1130,7 @@ impl AuthService {
             "SuperAdmin" | "Owner" => crate::models::schema::UserRole::SuperAdmin, // "Owner" kept as alias for existing sessions
             "Admin"      => crate::models::schema::UserRole::Admin,
             "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher, // "Employee" kept as alias for existing sessions
+            "Vendor"     => crate::models::schema::UserRole::Vendor,
             _            => crate::models::schema::UserRole::Parent,
         };
         let token = crate::middleware::auth::create_jwt(user.id, user.school_id, role, user.email.clone())?;
@@ -1272,6 +1273,7 @@ impl AuthService {
             "SuperAdmin"        => crate::models::schema::UserRole::SuperAdmin,
             "Admin"             => crate::models::schema::UserRole::Admin,
             "Teacher" | "Employee" => crate::models::schema::UserRole::Teacher,
+            "Vendor"            => crate::models::schema::UserRole::Vendor,
             _                   => crate::models::schema::UserRole::Parent,
         };
 

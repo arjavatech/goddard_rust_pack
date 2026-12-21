@@ -362,15 +362,16 @@ impl DocumentRequestDao {
               LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id
               LEFT JOIN document_submissions s ON s.id=a.latest_submission_id
               LEFT JOIN users sb ON sb.id=a.secured_by
-              WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5)
+              WHERE a.school_id=$1 AND ($2::text IS NULL OR $10::uuid IS NOT NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5)
                 AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%')
                 AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7))
                 AND (a.is_secure = false OR $8 = true OR $7::text IS NULL OR ($7::text IS NOT NULL AND (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7)))
-                AND ($9::bool IS NULL OR a.is_secure = $9){extra}
-              ORDER BY COALESCE(a.submitted_at,a.assigned_at) DESC LIMIT $10 OFFSET $11");
-        let rows = client.query(&sql, &[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient,&is_elevated,&query.is_secure,&limit,&offset]).await.map_err(|e| AppError::Database(e.to_string()))?;
-        let count_sql = format!("SELECT COUNT(*) FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id LEFT JOIN children c ON c.id=a.child_id LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN users au ON au.id=a.admin_user_id LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id WHERE a.school_id=$1 AND ($2::text IS NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5) AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%') AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7)) AND (a.is_secure = false OR $8 = true OR $7::text IS NULL OR ($7::text IS NOT NULL AND (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7))) AND ($9::bool IS NULL OR a.is_secure = $9){extra}");
-        let total:i64=client.query_one(&count_sql,&[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient,&is_elevated,&query.is_secure]).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
+                AND ($9::bool IS NULL OR a.is_secure = $9)
+                AND ($10::uuid IS NULL OR a.vendor_id = $10){extra}
+              ORDER BY COALESCE(a.submitted_at,a.assigned_at) DESC LIMIT $11 OFFSET $12");
+        let rows = client.query(&sql, &[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient,&is_elevated,&query.is_secure,&query.vendor_id,&limit,&offset]).await.map_err(|e| AppError::Database(e.to_string()))?;
+        let count_sql = format!("SELECT COUNT(*) FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id LEFT JOIN children c ON c.id=a.child_id LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN users au ON au.id=a.admin_user_id LEFT JOIN vendors vnd ON vnd.id=a.vendor_id LEFT JOIN users vu ON vu.id=vnd.user_id WHERE a.school_id=$1 AND ($2::text IS NULL OR $10::uuid IS NOT NULL OR r.audience=$2) AND ($3::uuid IS NULL OR a.document_request_id=$3) AND ($4::text IS NULL OR a.status=$4) AND ($5::uuid IS NULL OR a.id=$5) AND ($6::text IS NULL OR COALESCE(c.first_name || ' ' || c.last_name,u.first_name || ' ' || u.last_name,au.first_name || ' ' || au.last_name,vu.first_name || ' ' || vu.last_name,'') ILIKE '%' || $6 || '%') AND ($7::text IS NULL OR (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7)) AND (a.is_secure = false OR $8 = true OR $7::text IS NULL OR ($7::text IS NOT NULL AND (p.id::text=$7 OR c.secondary_parent_id::text=$7 OR u.id::text=$7 OR au.id::text=$7 OR vu.id::text=$7))) AND ($9::bool IS NULL OR a.is_secure = $9) AND ($10::uuid IS NULL OR a.vendor_id = $10){extra}");
+        let total:i64=client.query_one(&count_sql,&[&query.school_id,&query.audience,&query.request_id,&query.status,&query.assignment_id,&query.search,&recipient,&is_elevated,&query.is_secure,&query.vendor_id]).await.map_err(|e| AppError::Database(e.to_string()))?.get(0);
         Ok(PagedDocumentAssignments { items: rows.iter().map(Self::assignment).collect(), total, page, limit })
     }
 
@@ -531,7 +532,7 @@ impl DocumentRequestDao {
     }
 
     pub async fn assignment_by_id(&self,id:Uuid)->ApiResult<DocumentAssignmentItem>{
-        let query=DocumentAssignmentQuery{school_id:Uuid::nil(),audience:None,request_id:None,assignment_id:Some(id),status:None,search:None,page:Some(1),limit:Some(1),is_secure:None};
+        let query=DocumentAssignmentQuery{school_id:Uuid::nil(),audience:None,request_id:None,assignment_id:Some(id),status:None,search:None,page:Some(1),limit:Some(1),is_secure:None,vendor_id:None};
         let client=self.pool.get().await.map_err(|e|AppError::Database(e.to_string()))?;
         let school:Uuid=client.query_one("SELECT school_id FROM document_request_assignments WHERE id=$1",&[&id]).await.map_err(|e|AppError::Database(e.to_string()))?.get(0);
         let mut q=query; q.school_id=school;
@@ -608,6 +609,7 @@ impl DocumentRequestDao {
             page: Some(1),
             limit: Some(1000),
             is_secure: None,
+            vendor_id: None,
         };
         let all = self.list_assignments(&query, None, false, true).await?;
         let mut expired = vec![];

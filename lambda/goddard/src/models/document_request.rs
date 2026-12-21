@@ -41,6 +41,7 @@ pub struct DocumentAssignmentQuery {
     pub page: Option<i64>,
     pub limit: Option<i64>,
     pub is_secure: Option<bool>,
+    pub vendor_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]

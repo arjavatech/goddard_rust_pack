@@ -58,7 +58,7 @@ pub async fn create_student_form_assignment(
 // Get All Student Form Assignments by School (Protected - School Context)
 pub async fn get_assignments_by_school(
     State(service): State<Arc<StudentFormAssignmentService>>,
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     Query(query): Query<GetStudentFormAssignmentsQuery>,
 ) -> Result<Json<Vec<StudentFormAssignmentResponse>>, AppError> {
     // Auth validated by jwt_or_api_key_admin_only middleware; admin can see all assignments

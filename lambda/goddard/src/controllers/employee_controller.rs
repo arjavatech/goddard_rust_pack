@@ -429,7 +429,7 @@ pub async fn get_my_form_assignments(
 
 pub async fn get_employee_form_assignments(
     State(svc): State<Arc<EmployeeService>>,
-    Extension(auth): Extension<AuthContext>,
+    Extension(_auth): Extension<AuthContext>,
     Query(params): Query<EmployeeFormAssignmentQueryParams>,
 ) -> Result<impl IntoResponse, AppError> {
     if let Some(user_id) = params.user_id {

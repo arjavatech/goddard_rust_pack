@@ -53,7 +53,7 @@ use controllers::{
     email_controller::send_bulk_form_reminders,
     help_center_controller::submit_help_message,
     employee_controller::{
-        activate_employee, assign_admin_form, assign_employee_form, assign_employee_form_to_school, assign_staff_form_to_school,
+        activate_employee, assign_admin_form, assign_employee_form, assign_staff_form_to_school,
         bulk_create_employees, complete_employee_template_pdf_upload,
         create_employee_form_template, deactivate_employee, delete_employee_form_assignment,
         delete_employee_form_template, employee_form_submission_webhook,

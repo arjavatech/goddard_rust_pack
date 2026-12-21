@@ -821,8 +821,8 @@ impl StudentFormAssignmentService {
         self.dao.update_approved_metadata(id, school_id, form_academic_year, approved_form_name).await
     }
 
-    pub async fn list_by_template(&self, q: &ListByTemplateQuery, is_elevated: bool) -> Result<Vec<FormAssignmentDetailItem>, AppError> {
-        self.dao.list_by_template(q, is_elevated).await
+    pub async fn list_by_template(&self, q: &ListByTemplateQuery) -> Result<Vec<FormAssignmentDetailItem>, AppError> {
+        self.dao.list_by_template(q).await
     }
 
     pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> Result<bool, AppError> {

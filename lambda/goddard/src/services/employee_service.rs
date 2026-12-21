@@ -1399,8 +1399,8 @@ impl EmployeeService {
         Ok(assignment)
     }
 
-    pub async fn list_form_assignments_by_template(&self, q: &ListEmployeeFormsByTemplateQuery, is_elevated: bool) -> ApiResult<Vec<EmployeeFormAssignmentDetailItem>> {
-        self.employee_form_assignment_dao.list_by_template(q, is_elevated).await
+    pub async fn list_form_assignments_by_template(&self, q: &ListEmployeeFormsByTemplateQuery) -> ApiResult<Vec<EmployeeFormAssignmentDetailItem>> {
+        self.employee_form_assignment_dao.list_by_template(q).await
     }
 
     pub async fn update_assignment_secure(&self, id: Uuid, school_id: Uuid, is_secure: bool, secured_by: Option<Uuid>) -> ApiResult<()> {

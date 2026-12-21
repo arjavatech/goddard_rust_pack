@@ -1441,7 +1441,7 @@ impl StudentFormAssignmentDao {
         self.row_to_student_form_assignment(row)
     }
 
-    pub async fn list_by_template(&self, q: &ListByTemplateQuery, is_elevated: bool) -> Result<Vec<FormAssignmentDetailItem>, crate::error::AppError> {
+    pub async fn list_by_template(&self, q: &ListByTemplateQuery) -> Result<Vec<FormAssignmentDetailItem>, crate::error::AppError> {
         let client = self.pool.get().await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
@@ -1465,10 +1465,9 @@ impl StudentFormAssignmentDao {
               AND ($3::text IS NULL OR sfa.status::text = $3)
               AND ($4::text IS NULL OR (c.first_name || ' ' || c.last_name) ILIKE '%' || $4 || '%')
               AND (sfa.is_active = true OR sfa.is_active IS NULL)
-              AND (sfa.is_secure = false OR $5 = true)
             ORDER BY sfa.assigned_at DESC
             "#,
-            &[&q.school_id, &q.form_template_id, &q.status, &q.search, &is_elevated],
+            &[&q.school_id, &q.form_template_id, &q.status, &q.search],
         ).await.map_err(|e| crate::error::AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(|row| FormAssignmentDetailItem {
             id: row.get("id"),

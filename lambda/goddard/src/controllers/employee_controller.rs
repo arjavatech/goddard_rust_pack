@@ -714,8 +714,7 @@ pub async fn list_employee_form_assignments_by_template(
     Query(q): Query<ListEmployeeFormsByTemplateQuery>,
 ) -> Result<Json<Vec<EmployeeFormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
-    Ok(Json(svc.list_form_assignments_by_template(&q, is_elevated).await?))
+    Ok(Json(svc.list_form_assignments_by_template(&q).await?))
 }
 
 pub async fn get_school_members(

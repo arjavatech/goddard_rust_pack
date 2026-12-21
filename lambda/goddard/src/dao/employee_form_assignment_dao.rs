@@ -1116,7 +1116,7 @@ impl EmployeeFormAssignmentDao {
         }).collect())
     }
 
-    pub async fn list_by_template(&self, q: &ListEmployeeFormsByTemplateQuery, is_elevated: bool) -> Result<Vec<EmployeeFormAssignmentDetailItem>, AppError> {
+    pub async fn list_by_template(&self, q: &ListEmployeeFormsByTemplateQuery) -> Result<Vec<EmployeeFormAssignmentDetailItem>, AppError> {
         let client = self.pool.get().await.map_err(|e| AppError::Database(e.to_string()))?;
         let rows = client.query(
             r#"
@@ -1139,10 +1139,9 @@ impl EmployeeFormAssignmentDao {
               AND ($3::text IS NULL OR efa.status::text = $3)
               AND ($4::text IS NULL OR (COALESCE(u.first_name || ' ' || u.last_name, vu.first_name || ' ' || vu.last_name)) ILIKE '%' || $4 || '%')
               AND (efa.is_active = true OR efa.is_active IS NULL)
-              AND (efa.is_secure = false OR $5 = true)
             ORDER BY efa.assigned_at DESC
             "#,
-            &[&q.school_id, &q.form_template_id, &q.status, &q.search, &is_elevated],
+            &[&q.school_id, &q.form_template_id, &q.status, &q.search],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
         Ok(rows.iter().map(|row| {
             let user_role: String = row.get("user_role");

@@ -292,8 +292,7 @@ pub async fn list_form_assignments_by_template(
     Query(q): Query<ListByTemplateQuery>,
 ) -> Result<Json<Vec<FormAssignmentDetailItem>>, AppError> {
     check_permission_admin_or_superadmin(&auth, &q.school_id)?;
-    let is_elevated = matches!(auth.role, UserRole::SuperAdmin);
-    Ok(Json(service.list_by_template(&q, is_elevated).await?))
+    Ok(Json(service.list_by_template(&q).await?))
 }
 
 pub async fn hard_delete_student_form_assignment(

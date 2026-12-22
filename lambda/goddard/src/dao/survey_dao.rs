@@ -389,7 +389,6 @@ impl SurveyDao {
                LEFT JOIN survey_responses sr ON sr.survey_id = s.id AND sr.respondent_id = $1
                WHERE s.school_id = $2
                  AND s.status IN ('published', 'expired')
-                 AND s.is_template = false
                  AND s.is_anonymous = false
                  AND COALESCE((SELECT created_at FROM users WHERE id = $1), '-infinity'::timestamp) <= s.published_at
                  AND {}

@@ -652,7 +652,13 @@ impl ConferenceDao {
         client.execute(
             r#"UPDATE conference_bookings
                SET slot_id = $2, classroom_id = $3, updated_at = NOW()
-               WHERE id = $1 AND parent_id = $4 AND status = 'booked'"#,
+               WHERE id = $1
+                 AND status = 'booked'
+                 AND child_id IN (
+                   SELECT ch.id FROM children ch
+                   WHERE (ch.parent_id = $4 OR ch.secondary_parent_id = $4)
+                     AND ch.status = 'active'
+                 )"#,
             &[&booking_id, &new_slot_id, &classroom_id, &parent_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 

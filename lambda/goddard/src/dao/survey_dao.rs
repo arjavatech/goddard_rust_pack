@@ -135,7 +135,7 @@ impl SurveyDao {
             .map_err(|e: deadpool_postgres::PoolError| AppError::Database(e.to_string()))?;
 
         let sql = format!(
-            "{} WHERE s.school_id = $1 AND s.is_template = false \
+            "{} WHERE s.school_id = $1 \
                AND ($2::text IS NULL OR s.status = $2) \
                AND ($3::text IS NULL \
                     OR ($3 = 'parents'   AND s.audience IN ('parents', 'classroom')) \

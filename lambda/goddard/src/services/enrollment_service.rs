@@ -707,12 +707,21 @@ impl EnrollmentService {
         // Step 1: Verify parent exists and get parent details
         let parent_user = self.enrollment_dao.get_parent_by_id(request.parent_id, request.school_id).await?;
 
+        // Pre-validate secondary parent email if provided
+        if let Some(ref sec_email) = request.secondary_parent_email {
+            if !sec_email.is_empty() && sec_email.to_lowercase() == parent_user.email.to_lowercase() {
+                return Err(AppError::Validation(
+                    "Secondary parent email cannot be the same as the primary parent email".to_string(),
+                ));
+            }
+        }
+
         // Step 2: Validate classroom belongs to school
         if !self.enrollment_dao.verify_classroom_belongs_to_school(request.class_id, request.school_id).await? {
             return Err(AppError::Validation("Classroom does not belong to the specified school".to_string()));
         }
 
-        // Step 3: Create child in children table (no secondary parent for add_child flow)
+        // Step 3: Create child in children table
         let created_child = self.enrollment_dao.create_child(
             request.parent_id,
             request.school_id,
@@ -720,7 +729,7 @@ impl EnrollmentService {
             &request.child_last_name,
             request.child_birth_date,
             Some(&request.gender),
-            None, // secondary_parent_id - not supported in add_child flow
+            None,
         ).await?;
 
         // Step 4: Create enrollment
@@ -748,12 +757,42 @@ impl EnrollmentService {
             request.school_id,
         ).await?;
 
-        // Step 8: Generate response
+        // Step 8: Link secondary parent if provided
+        let (secondary_parent_id, secondary_parent_already_existed) =
+            if let Some(sec_id) = request.secondary_parent_id {
+                // Existing parent — link directly by ID, no DB lookup needed
+                self.enrollment_dao.set_child_secondary_parent(created_child.id, sec_id).await?;
+                (Some(sec_id), Some(true))
+            } else if let Some(ref sec_email) = request.secondary_parent_email {
+                if !sec_email.is_empty() {
+                    let sec_request = crate::models::enrollment::AddSecondaryParentRequest {
+                        school_id: request.school_id,
+                        email: sec_email.clone(),
+                        first_name: request.secondary_parent_first_name.clone().unwrap_or_default(),
+                        last_name: request.secondary_parent_last_name.clone().unwrap_or_default(),
+                        phone_number: request.secondary_parent_phone_number.clone(),
+                        address: None,
+                        relation_type: request.secondary_parent_relation_type.clone(),
+                    };
+                    match self.add_secondary_parent(created_enrollment.id, sec_request).await {
+                        Ok(sec_resp) => (Some(sec_resp.secondary_parent_id), Some(sec_resp.already_existed)),
+                        Err(e) => return Err(e),
+                    }
+                } else {
+                    (None, None)
+                }
+            } else {
+                (None, None)
+            };
+
+        // Step 9: Generate response
         let response = AddChildResponse {
             child_id: created_child.id,
             enrollment_id: created_enrollment.id,
             assigned_forms_count: assigned_forms.len(),
             message: "Additional child added successfully".to_string(),
+            secondary_parent_id,
+            secondary_parent_already_existed,
             details: AddChildDetails {
                 parent: AddChildParentDetails {
                     id: parent_user.id,
@@ -826,6 +865,32 @@ impl EnrollmentService {
                 eprintln!("[EmailService] child_added notification failed (non-fatal): {:?}", e);
             }
         });
+
+        // Also notify the secondary parent if one was linked.
+        if let Some(sec_id) = secondary_parent_id {
+            if let Ok(sec_parent) = self.enrollment_dao.get_parent_by_id(sec_id, request.school_id).await {
+                let email_svc2 = self.email_service.clone();
+                let sec_notification = ChildAddedNotification {
+                    parent_email: sec_parent.email,
+                    parent_first_name: sec_parent.first_name,
+                    child_name: format!(
+                        "{} {}",
+                        response.details.child.first_name, response.details.child.last_name
+                    ),
+                    child_dob: response.details.child.birth_date,
+                    classroom_name: classroom_for_inapp.clone(),
+                    school_name: self.enrollment_dao.get_school_name(request.school_id).await.unwrap_or_default(),
+                    added_on: Utc::now(),
+                    form_count: response.assigned_forms_count,
+                    dashboard_url: parent_dashboard_url(),
+                };
+                tokio::spawn(async move {
+                    if let Err(e) = email_svc2.send_child_added_email(sec_notification).await {
+                        eprintln!("[EmailService] sec child_added notification failed (non-fatal): {:?}", e);
+                    }
+                });
+            }
+        }
 
         // In-app notifications (parent + all school admins).
         let child_full_name = format!(

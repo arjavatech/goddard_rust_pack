@@ -203,6 +203,12 @@ pub struct AddChildRequest {
     pub gender: String,
     pub class_id: Uuid,
     pub parent_id: Uuid,
+    pub secondary_parent_id: Option<Uuid>,
+    pub secondary_parent_email: Option<String>,
+    pub secondary_parent_first_name: Option<String>,
+    pub secondary_parent_last_name: Option<String>,
+    pub secondary_parent_phone_number: Option<String>,
+    pub secondary_parent_relation_type: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,6 +218,8 @@ pub struct AddChildResponse {
     pub assigned_forms_count: usize,
     pub message: String,
     pub details: AddChildDetails,
+    pub secondary_parent_id: Option<Uuid>,
+    pub secondary_parent_already_existed: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]

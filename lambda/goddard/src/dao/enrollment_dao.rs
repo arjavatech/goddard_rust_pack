@@ -1130,7 +1130,7 @@ impl EnrollmentDao {
             WHERE u.id = $1
                 AND u.role IN ('Parent', 'primary-parent', 'secondary-parent')
                 AND (u.is_active = true OR u.is_active IS NULL)
-            ORDER BY c.id, sfa.id";
+            ORDER BY c.id, CASE WHEN e.is_active = true THEN 0 ELSE 1 END, sfa.id";
 
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get database connection: {}", e)))?;

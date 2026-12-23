@@ -1061,6 +1061,17 @@ impl EnrollmentService {
                     }
                 });
 
+                // Safety net: if first row had no enrollment data, update from a later row
+                if child.classroom_id == Uuid::nil() {
+                    if let Some(cid) = row.classroom_id {
+                        child.classroom_id = cid;
+                        child.classroom_name = row.classroom_name.clone().unwrap_or_default();
+                        if child.enrollment_id == Uuid::nil() {
+                            child.enrollment_id = row.enrollment_id.unwrap_or_default();
+                        }
+                    }
+                }
+
                 // Add form if present
                 if let (Some(assignment_id), Some(form_template_id), Some(form_name)) =
                     (&row.student_form_assignment_id, &row.form_template_id, &row.form_name) {

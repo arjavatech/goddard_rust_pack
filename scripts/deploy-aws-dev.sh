@@ -13,6 +13,7 @@ AWS_REGION="us-west-1"
 STACK_NAME="GoddardDevStack"
 LAMBDA_FUNCTION_NAME="goddard-dev"
 NOTIFICATION_WORKER_FUNCTION_NAME="goddard-dev-notification-push-worker"
+TASK_PROMOTION_WORKER_FUNCTION_NAME="goddard-dev-task-promotion-worker"
 ENV_FILE=".env.dev"
 
 echo -e "${BLUE}🚀 Deploying Goddard Dev to AWS Lambda${NC}"
@@ -56,6 +57,12 @@ LAMBDA_FUNCTION_NAME=$NOTIFICATION_WORKER_FUNCTION_NAME \
     AWS_REGION=$AWS_REGION \
     ./scripts/set-lambda-env.sh
 
+LAMBDA_FUNCTION_NAME=$TASK_PROMOTION_WORKER_FUNCTION_NAME \
+    ENV_SCOPE=notification_worker \
+    ENV_FILE=$ENV_FILE \
+    AWS_PROFILE=$AWS_PROFILE \
+    AWS_REGION=$AWS_REGION \
+    ./scripts/set-lambda-env.sh
 
 # Print API URL
 echo ""

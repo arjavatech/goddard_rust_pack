@@ -13,6 +13,7 @@ AWS_REGION="us-west-1"
 STACK_NAME="GoddardProdStack"
 LAMBDA_FUNCTION_NAME="goddard-prod"
 NOTIFICATION_WORKER_FUNCTION_NAME="goddard-prod-notification-push-worker"
+TASK_PROMOTION_WORKER_FUNCTION_NAME="goddard-prod-task-promotion-worker"
 ENV_FILE=".env.production"
 
 echo -e "${YELLOW}⚠️  PRODUCTION DEPLOYMENT${NC}"
@@ -57,6 +58,13 @@ LAMBDA_FUNCTION_NAME=$LAMBDA_FUNCTION_NAME \
     ./scripts/set-lambda-env.sh
 
 LAMBDA_FUNCTION_NAME=$NOTIFICATION_WORKER_FUNCTION_NAME \
+    ENV_SCOPE=notification_worker \
+    ENV_FILE=$ENV_FILE \
+    AWS_PROFILE=$AWS_PROFILE \
+    AWS_REGION=$AWS_REGION \
+    ./scripts/set-lambda-env.sh
+
+LAMBDA_FUNCTION_NAME=$TASK_PROMOTION_WORKER_FUNCTION_NAME \
     ENV_SCOPE=notification_worker \
     ENV_FILE=$ENV_FILE \
     AWS_PROFILE=$AWS_PROFILE \

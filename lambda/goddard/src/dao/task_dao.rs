@@ -189,7 +189,8 @@ impl TaskDao {
                 m.project_id, m.user_id, m.access_level, m.added_by, m.added_at,
                 u.first_name || ' ' || u.last_name AS user_name,
                 u.email AS user_email,
-                u.role  AS user_role
+                u.role  AS user_role,
+                u.profile_pic_url
                FROM task_project_members m
                JOIN users u ON u.id = m.user_id
                WHERE m.project_id = $1
@@ -206,6 +207,7 @@ impl TaskDao {
             user_name:  r.get("user_name"),
             user_email: r.get("user_email"),
             user_role:  r.get("user_role"),
+            profile_pic_url: r.try_get("profile_pic_url").ok().flatten(),
         }).collect())
     }
 
@@ -227,7 +229,7 @@ impl TaskDao {
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
         let name_row = client.query_opt(
-            "SELECT first_name || ' ' || last_name AS name, email, role FROM users WHERE id = $1",
+            "SELECT first_name || ' ' || last_name AS name, email, role, profile_pic_url FROM users WHERE id = $1",
             &[&user_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
@@ -240,6 +242,7 @@ impl TaskDao {
             user_name:  name_row.as_ref().map(|r| r.get("name")),
             user_email: name_row.as_ref().map(|r| r.get("email")),
             user_role:  name_row.as_ref().map(|r| r.get("role")),
+            profile_pic_url: name_row.as_ref().and_then(|r| r.try_get("profile_pic_url").ok().flatten()),
         })
     }
 
@@ -259,7 +262,7 @@ impl TaskDao {
         ).await.map_err(|e| AppError::Database(format!("Member not found: {e}")))?;
 
         let name_row = client.query_opt(
-            "SELECT first_name || ' ' || last_name AS name, email, role FROM users WHERE id = $1",
+            "SELECT first_name || ' ' || last_name AS name, email, role, profile_pic_url FROM users WHERE id = $1",
             &[&user_id],
         ).await.map_err(|e| AppError::Database(e.to_string()))?;
 
@@ -272,6 +275,7 @@ impl TaskDao {
             user_name:  name_row.as_ref().map(|r| r.get("name")),
             user_email: name_row.as_ref().map(|r| r.get("email")),
             user_role:  name_row.as_ref().map(|r| r.get("role")),
+            profile_pic_url: name_row.as_ref().and_then(|r| r.try_get("profile_pic_url").ok().flatten()),
         })
     }
 

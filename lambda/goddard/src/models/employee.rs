@@ -41,6 +41,7 @@ pub struct EmployeeWithUser {
     pub taptime_pin: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub offer_letter_custom_fields: Option<serde_json::Value>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

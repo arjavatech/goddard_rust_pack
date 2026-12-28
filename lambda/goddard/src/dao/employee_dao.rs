@@ -110,7 +110,8 @@ impl EmployeeDao {
                     e.phone, e.address, e.employee_type, e.joined_on,
                     e.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                     e.offer_status, u.taptime_employee_id, u.taptime_pin, e.created_at,
-                    ol.custom_fields AS offer_letter_custom_fields
+                    ol.custom_fields AS offer_letter_custom_fields,
+                    u.profile_pic_url
              FROM employees e
              JOIN users u ON e.user_id = u.id
              LEFT JOIN auth.users au ON au.id = u.id
@@ -133,7 +134,8 @@ impl EmployeeDao {
                     e.phone, e.address, e.employee_type, e.joined_on,
                     e.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                     e.offer_status, u.taptime_employee_id, u.taptime_pin, e.created_at,
-                    ol.custom_fields AS offer_letter_custom_fields
+                    ol.custom_fields AS offer_letter_custom_fields,
+                    u.profile_pic_url
              FROM employees e
              JOIN users u ON e.user_id = u.id
              LEFT JOIN auth.users au ON au.id = u.id
@@ -219,7 +221,8 @@ impl EmployeeDao {
             "SELECT e.id, e.user_id, e.school_id, u.first_name, u.last_name, u.email,
                     e.phone, e.address, e.employee_type, e.joined_on,
                     e.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
-                    e.offer_status, u.taptime_employee_id, u.taptime_pin, e.created_at
+                    e.offer_status, u.taptime_employee_id, u.taptime_pin, e.created_at,
+                    u.profile_pic_url
              FROM employees e
              JOIN users u ON e.user_id = u.id
              LEFT JOIN auth.users au ON au.id = u.id
@@ -325,6 +328,7 @@ impl EmployeeDao {
             taptime_pin: row.get("taptime_pin"),
             created_at: row.get("created_at"),
             offer_letter_custom_fields: row.try_get("offer_letter_custom_fields").unwrap_or(None),
+            profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
         }
     }
 }

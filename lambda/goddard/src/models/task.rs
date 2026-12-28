@@ -49,6 +49,7 @@ pub struct ProjectMember {
     pub user_name: Option<String>,
     pub user_email: Option<String>,
     pub user_role: Option<String>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

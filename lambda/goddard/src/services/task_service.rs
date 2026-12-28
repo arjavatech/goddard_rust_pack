@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use chrono::Utc;
 use uuid::Uuid;
 
 use crate::dao::auth_dao::AuthDao;
@@ -85,6 +86,25 @@ impl TaskService {
     fn task_base_url() -> String {
         std::env::var("ADMIN_DASHBOARD_URL")
             .unwrap_or_else(|_| "https://goddardschool.org".to_string())
+    }
+
+    fn validate_scheduled_status(
+        status: &str,
+        due_date: Option<chrono::DateTime<Utc>>,
+    ) -> ApiResult<()> {
+        if status != "scheduled" {
+            return Ok(());
+        }
+        let threshold = Utc::now() + chrono::Duration::days(30);
+        match due_date {
+            None => Err(AppError::Validation(
+                "Scheduled tasks require a due date".to_string(),
+            )),
+            Some(d) if d <= threshold => Err(AppError::Validation(
+                "Scheduled tasks must have a due date more than 30 days in the future".to_string(),
+            )),
+            _ => Ok(()),
+        }
     }
 
     // ── Projects ─────────────────────────────────────────────────────────────
@@ -242,6 +262,10 @@ impl TaskService {
         let school_id = self.project_school_checked(project_id).await?;
         self.require_project_access(auth, project_id, "member").await?;
 
+        if let Some(ref s) = req.status {
+            Self::validate_scheduled_status(s, req.due_date)?;
+        }
+
         let assigned_to = req.assigned_to;
         let task = self.dao.create_task(project_id, school_id, &req, auth.user_id).await?;
         self.dao.log_activity(task.id, auth.user_id, "created", None, None, None, None).await.ok();
@@ -336,6 +360,17 @@ impl TaskService {
             return Err(AppError::Authorization("You can only edit tasks you created or are assigned to".to_string()));
         }
 
+        // Validate scheduled status: use new status if provided, else existing status
+        let effective_status = req.status.as_deref().unwrap_or(&existing.status);
+        if effective_status == "scheduled" {
+            // Resolve effective due_date: new value overrides existing
+            let effective_due = match req.due_date {
+                Some(d) => d,              // explicitly set (Some(Some(d))) or cleared (Some(None))
+                None => existing.due_date, // unchanged
+            };
+            Self::validate_scheduled_status(effective_status, effective_due)?;
+        }
+
         let updated = self.dao.update_task(task_id, &req).await?;
 
         if let Some(ref s) = req.status { if s != &existing.status {
@@ -375,6 +410,8 @@ impl TaskService {
             .ok_or_else(|| AppError::NotFound("Task".to_string()))?;
         self.project_school_checked(existing.project_id).await?;
         self.require_project_access(auth, existing.project_id, "member").await?;
+
+        Self::validate_scheduled_status(&req.status, existing.due_date)?;
 
         let position = if let Some(p) = req.position { p } else {
             self.dao.list_tasks(existing.project_id, &TaskListQuery {

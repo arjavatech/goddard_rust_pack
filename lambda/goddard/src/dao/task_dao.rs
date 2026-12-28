@@ -995,4 +995,55 @@ impl TaskDao {
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(result > 0)
     }
+
+    // ── Scheduled task auto-promotion ─────────────────────────────────────────
+
+    /// Promotes tasks from 'scheduled' to 'todo' when their due date is within
+    /// 30 days. Called daily by the task_promotion_worker Lambda. Returns the
+    /// number of tasks promoted.
+    pub async fn promote_scheduled_tasks(&self) -> ApiResult<usize> {
+        let client = self.conn().await?;
+
+        let rows = client
+            .query(
+                "SELECT id FROM tasks
+                 WHERE status = 'scheduled'
+                   AND due_date IS NOT NULL
+                   AND due_date <= NOW() + INTERVAL '30 days'",
+                &[],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        if rows.is_empty() {
+            return Ok(0);
+        }
+
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.get(0)).collect();
+
+        client
+            .execute(
+                "UPDATE tasks SET status = 'todo', updated_at = NOW()
+                 WHERE status = 'scheduled'
+                   AND due_date IS NOT NULL
+                   AND due_date <= NOW() + INTERVAL '30 days'",
+                &[],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        for task_id in &ids {
+            client
+                .execute(
+                    "INSERT INTO task_activity_log
+                       (task_id, event_type, old_value, new_value)
+                     VALUES ($1, 'status_changed', 'scheduled', 'todo')",
+                    &[task_id],
+                )
+                .await
+                .map_err(|e| AppError::Database(e.to_string()))?;
+        }
+
+        Ok(ids.len())
+    }
 }

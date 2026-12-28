@@ -100,6 +100,31 @@ export class RustLambdaStack extends cdk.Stack {
       targets: [new targets.LambdaFunction(notificationPushWorker)],
     });
 
+    // Daily worker that promotes 'scheduled' tasks to 'todo' when their due
+    // date is within 30 days. Runs at 02:00 UTC every day.
+    const taskPromotionWorker = new lambda.Function(this, `Goddard${stageName}TaskPromotionWorker`, {
+      functionName: `goddard-${stage}-task-promotion-worker`,
+      runtime: lambda.Runtime.PROVIDED_AL2023,
+      architecture: lambda.Architecture.ARM_64,
+      handler: 'bootstrap',
+      code: lambda.Code.fromAsset(path.join(__dirname, '../../lambda/goddard/target/lambda/task_promotion_worker'), {
+        exclude: ['**', '!bootstrap'],
+      }),
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(60),
+      environment: { RUST_LOG: 'info' },
+      logGroup: new logs.LogGroup(this, `Goddard${stageName}TaskPromotionWorkerLogGroup`, {
+        logGroupName: `/aws/lambda/goddard-${stage}-task-promotion-worker`,
+        retention: logs.RetentionDays.ONE_WEEK,
+        removalPolicy: cdk.RemovalPolicy.DESTROY,
+      }),
+      description: `Goddard ${stageName} - promotes scheduled tasks to todo when within 30 days of due date`,
+    });
+    new events.Rule(this, `Goddard${stageName}TaskPromotionSchedule`, {
+      description: `Promotes Goddard ${stageName} scheduled tasks to todo daily.`,
+      schedule: events.Schedule.cron({ minute: '0', hour: '2' }),
+      targets: [new targets.LambdaFunction(taskPromotionWorker)],
+    });
 
     // API Gateway
     const api = new apigateway.RestApi(this, `Goddard${stageName}Api`, {
@@ -176,6 +201,11 @@ export class RustLambdaStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'NotificationPushWorkerFunctionName', {
       value: notificationPushWorker.functionName,
       description: `${stageName} FCM outbox worker function name`,
+    });
+
+    new cdk.CfnOutput(this, 'TaskPromotionWorkerFunctionName', {
+      value: taskPromotionWorker.functionName,
+      description: `${stageName} task promotion worker function name`,
     });
 
     new cdk.CfnOutput(this, 'UploadsBucketName', {

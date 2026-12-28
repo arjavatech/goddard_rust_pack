@@ -8,6 +8,7 @@ import * as codebuild from 'aws-cdk-lib/aws-codebuild';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import * as kms from 'aws-cdk-lib/aws-kms';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
@@ -120,10 +121,20 @@ export class RustLambdaStack extends cdk.Stack {
       }),
       description: `Goddard ${stageName} - promotes scheduled tasks to todo when within 30 days of due date`,
     });
-    new events.Rule(this, `Goddard${stageName}TaskPromotionSchedule`, {
+    const taskPromotionSchedulerRole = new iam.Role(this, `Goddard${stageName}TaskPromotionSchedulerRole`, {
+      assumedBy: new iam.ServicePrincipal('scheduler.amazonaws.com'),
+    });
+    taskPromotionWorker.grantInvoke(taskPromotionSchedulerRole);
+    new scheduler.CfnSchedule(this, `Goddard${stageName}TaskPromotionSchedule`, {
+      name: `goddard-${stage}-task-promotion`,
       description: `Promotes Goddard ${stageName} scheduled tasks to todo daily.`,
-      schedule: events.Schedule.cron({ minute: '0', hour: '2' }),
-      targets: [new targets.LambdaFunction(taskPromotionWorker)],
+      scheduleExpression: 'cron(0 2 * * ? *)',
+      scheduleExpressionTimezone: 'UTC',
+      flexibleTimeWindow: { mode: 'OFF' },
+      target: {
+        arn: taskPromotionWorker.functionArn,
+        roleArn: taskPromotionSchedulerRole.roleArn,
+      },
     });
 
     // API Gateway

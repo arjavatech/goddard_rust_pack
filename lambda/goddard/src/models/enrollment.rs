@@ -260,6 +260,7 @@ pub struct ParentWithChildren {
     pub parent_phone_number: Option<String>,
     pub parent_relation_type: Option<String>,
     pub signed_status: String,
+    pub profile_pic_url: Option<String>,
     pub children: Vec<ChildWithForms>,
 }
 

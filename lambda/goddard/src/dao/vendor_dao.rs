@@ -58,7 +58,7 @@ impl VendorDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email,
+            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email, u.profile_pic_url,
                     v.phone, v.address, v.vendor_type, v.joined_on,
                     v.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                     v.offer_status, v.created_at
@@ -79,7 +79,7 @@ impl VendorDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email,
+            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email, u.profile_pic_url,
                     v.phone, v.address, v.vendor_type, v.joined_on,
                     v.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                     v.offer_status, v.created_at
@@ -111,7 +111,7 @@ impl VendorDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email,
+            "SELECT v.id, v.user_id, v.school_id, u.first_name, u.last_name, u.email, u.profile_pic_url,
                     v.phone, v.address, v.vendor_type, v.joined_on,
                     v.is_active, CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                     v.offer_status, v.created_at
@@ -240,6 +240,7 @@ impl VendorDao {
             is_verified: row.get("is_verified"),
             offer_status: row.get("offer_status"),
             created_at: row.get("created_at"),
+            profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
         }
     }
 }

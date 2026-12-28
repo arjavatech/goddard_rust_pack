@@ -22,7 +22,8 @@ impl SuperAdminDao {
                    CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' THEN true ELSE false END as is_verified,
                    u.metadata->>'phone_number' as phone_number,
                    u.taptime_employee_id, u.taptime_pin,
-                   u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions
+                   u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions,
+                   u.profile_pic_url
             FROM users u
             LEFT JOIN auth.users au ON au.email = u.email
             WHERE u.school_id = $1 AND u.role = 'SuperAdmin' AND (u.is_active = true OR u.is_active IS NULL)
@@ -59,6 +60,7 @@ impl SuperAdminDao {
                 address: None,
                 employee_type: None,
                 joined_on: None,
+                profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
             });
         }
 
@@ -74,7 +76,8 @@ impl SuperAdminDao {
                    COALESCE(u.is_verified, false) as is_verified,
                    u.metadata->>'phone_number' as phone_number,
                    u.taptime_employee_id, u.taptime_pin,
-                   u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions
+                   u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions,
+                   u.profile_pic_url
             FROM users u
             WHERE u.id = $1 AND u.school_id = $2 AND u.role = 'SuperAdmin' AND (u.is_active = true OR u.is_active IS NULL)
         "#;
@@ -107,6 +110,7 @@ impl SuperAdminDao {
                 address: None,
                 employee_type: None,
                 joined_on: None,
+                profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
             }
         }))
     }
@@ -135,7 +139,8 @@ impl SuperAdminDao {
             WHERE id = $1 AND school_id = $2 AND role = 'SuperAdmin' AND (is_active = true OR is_active IS NULL)
             RETURNING id, school_id, first_name, last_name, email, role,
                       COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number,
-                      taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions
+                      taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions,
+                      profile_pic_url
         "#;
 
         match client.query_opt(query, &[&id, &school_id, &first_name, &last_name, &phone_number]).await {
@@ -164,6 +169,7 @@ impl SuperAdminDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             }
             Ok(None) => Err(AppError::NotFound("SuperAdmin not found".to_string())),

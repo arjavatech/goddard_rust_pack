@@ -633,6 +633,7 @@ impl EnrollmentDao {
                     u.phone_number as parent_phone_number,
                     u.relation_type as parent_relation_type,
                     u.is_active as parent_is_active,
+                    u.profile_pic_url as profile_pic_url,
                     CASE WHEN au.raw_user_meta_data->>'password_set' = 'true' OR au.raw_app_meta_data->>'provider' = 'google' THEN 'signed' ELSE 'not signed' END as signed_status,
                     c.id as child_id,
                     CONCAT(c.first_name, ' ', c.last_name) as child_full_name,
@@ -692,6 +693,7 @@ impl EnrollmentDao {
                 parent_relation_type,
                 parent_is_active,
                 signed_status,
+                profile_pic_url,
                 child_id,
                 child_full_name,
                 child_dob,
@@ -740,7 +742,7 @@ impl EnrollmentDao {
                     '[]'::json
                 ) as forms
             FROM parent_children_forms
-            GROUP BY parent_id, parent_email, parent_first_name, parent_last_name, parent_address, parent_phone_number, parent_relation_type, parent_is_active, signed_status,
+            GROUP BY parent_id, parent_email, parent_first_name, parent_last_name, parent_address, parent_phone_number, parent_relation_type, parent_is_active, signed_status, profile_pic_url,
                      child_id, child_full_name, child_dob, child_status, child_gender, enrollment_id,
                      classroom_id, classroom_name,
                      primary_parent_id, primary_parent_first_name, primary_parent_last_name, primary_parent_email,
@@ -810,6 +812,7 @@ impl EnrollmentDao {
                     parent_phone_number: row.get("parent_phone_number"),
                     parent_relation_type: row.get("parent_relation_type"),
                     signed_status: row.get("signed_status"),
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                     children: vec![child],
                 }, parent_is_active));
         }

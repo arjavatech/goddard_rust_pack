@@ -45,6 +45,7 @@ pub struct UserDetails {
     pub address: Option<String>,
     pub employee_type: Option<String>,
     pub joined_on: Option<chrono::NaiveDate>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -205,7 +206,8 @@ impl AuthDao {
                    ol.custom_fields AS offer_letter_custom_fields,
                    e.address,
                    e.employee_type,
-                   e.joined_on
+                   e.joined_on,
+                   u.profile_pic_url
             FROM users u
             LEFT JOIN auth.users au ON au.email = u.email
             LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
@@ -244,6 +246,7 @@ impl AuthDao {
                 address: row.try_get("address").ok().flatten(),
                 employee_type: row.try_get("employee_type").ok().flatten(),
                 joined_on: row.try_get("joined_on").ok().flatten(),
+                profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
             });
         }
 
@@ -278,7 +281,8 @@ impl AuthDao {
             WHERE id = $1 AND role = 'Admin' AND (is_active = true OR is_active IS NULL)
             RETURNING id, school_id, first_name, last_name, email, role,
                       COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number,
-                      taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions
+                      taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions,
+                      profile_pic_url
         "#;
 
         match client.query_opt(query, &[&user_id, &first_name, &last_name, &phone_number, &perms_json]).await {
@@ -308,11 +312,22 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("Admin user not found or already deleted".to_string())),
             Err(e) => Err(AppError::Database(format!("Failed to update admin: {}", e))),
         }
+    }
+
+    pub async fn update_profile_pic_url(&self, user_id: uuid::Uuid, profile_pic_url: Option<&str>) -> ApiResult<()> {
+        let client = self.pool.get().await
+            .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
+        client.execute(
+            "UPDATE users SET profile_pic_url = $2, updated_at = NOW() WHERE id = $1",
+            &[&user_id, &profile_pic_url],
+        ).await.map_err(|e| AppError::Database(format!("Failed to update profile pic: {}", e)))?;
+        Ok(())
     }
 
     pub async fn update_user_names(
@@ -363,7 +378,8 @@ impl AuthDao {
                    u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions,
                    e.id AS employee_id,
                    e.offer_status,
-                   ol.custom_fields AS offer_letter_custom_fields
+                   ol.custom_fields AS offer_letter_custom_fields,
+                   u.profile_pic_url
             FROM users u
             LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
             LEFT JOIN offer_letters ol ON ol.employee_id = e.id AND ol.school_id = u.school_id AND ol.is_current = TRUE
@@ -397,6 +413,7 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found".to_string())),
@@ -408,7 +425,7 @@ impl AuthDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
-        let query = "SELECT id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions FROM users WHERE email = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) LIMIT 1";
+        let query = "SELECT id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions, profile_pic_url FROM users WHERE email = $1 AND school_id = $2 AND (is_active = true OR is_active IS NULL) LIMIT 1";
 
         match client.query_opt(query, &[&email, &school_id]).await {
             Ok(Some(row)) => {
@@ -436,6 +453,7 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found. Please enter correct email.".to_string())),
@@ -455,7 +473,8 @@ impl AuthDao {
                    u.created_at, COALESCE(u.permissions, '[]'::jsonb) as permissions,
                    e.id AS employee_id,
                    e.offer_status,
-                   ol.custom_fields AS offer_letter_custom_fields
+                   ol.custom_fields AS offer_letter_custom_fields,
+                   u.profile_pic_url
             FROM users u
             LEFT JOIN employees e ON e.user_id = u.id AND e.school_id = u.school_id
             LEFT JOIN offer_letters ol ON ol.employee_id = e.id AND ol.school_id = u.school_id AND ol.is_current = TRUE
@@ -488,6 +507,7 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found. Please enter correct email.".to_string())),
@@ -499,7 +519,7 @@ impl AuthDao {
         let client = self.pool.get().await
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
-        let query = "SELECT id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions FROM users WHERE email = $1 AND school_id = $2 AND is_active = false LIMIT 1";
+        let query = "SELECT id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions, profile_pic_url FROM users WHERE email = $1 AND school_id = $2 AND is_active = false LIMIT 1";
 
         match client.query_opt(query, &[&email, &school_id]).await {
             Ok(Some(row)) => {
@@ -527,6 +547,7 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("Soft-deleted user not found".to_string())),
@@ -660,7 +681,7 @@ impl AuthDao {
             UPDATE users
             SET role = $2, updated_at = NOW()
             WHERE email = $1 AND (is_active = true OR is_active IS NULL)
-            RETURNING id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions
+            RETURNING id, school_id, first_name, last_name, email, role, COALESCE(is_verified, false) as is_verified, metadata->>'phone_number' as phone_number, taptime_employee_id, taptime_pin, created_at, COALESCE(permissions, '[]'::jsonb) as permissions, profile_pic_url
         "#;
 
         match client.query_opt(query, &[&email, &new_role]).await {
@@ -690,6 +711,7 @@ impl AuthDao {
                     address: None,
                     employee_type: None,
                     joined_on: None,
+                    profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
                 })
             },
             Ok(None) => Err(AppError::NotFound("User not found or already deleted".to_string())),

@@ -43,6 +43,7 @@ pub struct VendorWithUser {
     pub is_verified: Option<bool>,
     pub offer_status: Option<String>,
     pub created_at: Option<DateTime<Utc>>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

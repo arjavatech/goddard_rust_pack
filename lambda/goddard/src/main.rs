@@ -38,6 +38,8 @@ use controllers::{
         google_exchange,
         activate_account,
         impersonate_user,
+        save_profile_pic_url,
+        save_profile_pic_url_for_user,
     },
     class_form_override_controller::{create_class_form_override, delete_class_form_override},
     classroom_controller::{
@@ -96,7 +98,7 @@ use controllers::{
         promote_enrollment, resend_parent_confirmation, update_child_info, update_child_status, update_parent,
     },
     expense_controller::{create_expense, delete_expense, list_expenses, update_expense},
-    upload_controller::upload_image,
+    upload_controller::{upload_image, upload_profile_picture},
     conference_controller::{
         book_slot, cancel_booking, create_conference, delete_conference, get_conference,
         get_conference_report, get_conference_slots, get_conference_stats,
@@ -599,6 +601,16 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
                 .layer(axum_middleware::from_fn(jwt_or_api_key_superadmin_or_owner)),
         )
         .route("/users/me", get(get_current_user_profile))
+        .route(
+            "/users/me/profile-pic",
+            patch(save_profile_pic_url)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/users/:user_id/profile-pic",
+            patch(save_profile_pic_url_for_user)
+                .layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
         .route(
             "/users/admin",
             get(get_admins_by_school)
@@ -1769,6 +1781,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         .route(
             "/uploads/image",
             post(upload_image).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/uploads/profile-picture",
+            post(upload_profile_picture).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .with_state(upload_service)
         // Drive APIs

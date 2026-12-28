@@ -127,6 +127,7 @@ pub struct AdminUserResponse {
     pub address: Option<String>,
     pub employee_type: Option<String>,
     pub joined_on: Option<NaiveDate>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -218,6 +219,7 @@ pub struct FilteredUserResponse {
     pub offer_status: Option<String>,
     pub employee_id: Option<String>,
     pub vendor_id: Option<String>,
+    pub profile_pic_url: Option<String>,
 }
 
 fn email_status_message(status: &str, default_ok: &str) -> String {
@@ -825,6 +827,7 @@ impl AuthService {
                 offer_status: None,
                 employee_id: None,
                 vendor_id: None,
+                profile_pic_url: None,
             });
         }
 
@@ -907,6 +910,7 @@ impl AuthService {
             address: emp_address,
             employee_type: emp_type,
             joined_on: emp_joined_on,
+            profile_pic_url: updated.profile_pic_url,
         })
     }
 
@@ -980,6 +984,7 @@ impl AuthService {
             address: u.address,
             employee_type: u.employee_type,
             joined_on: u.joined_on,
+            profile_pic_url: u.profile_pic_url,
         }).collect())
     }
 
@@ -1086,6 +1091,7 @@ impl AuthService {
             offer_status: user.offer_status,
             employee_id: user.employee_id.map(|id| id.to_string()),
             vendor_id,
+            profile_pic_url: user.profile_pic_url,
         })
     }
 
@@ -1303,5 +1309,9 @@ impl AuthService {
                 "school_id": user.school_id,
             }
         }))
+    }
+
+    pub async fn save_profile_pic_url(&self, user_id: uuid::Uuid, url: Option<String>) -> ApiResult<()> {
+        self.dao.update_profile_pic_url(user_id, url.as_deref()).await
     }
 }

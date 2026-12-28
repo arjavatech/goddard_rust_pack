@@ -265,6 +265,51 @@ impl UploadService {
         Ok(())
     }
 
+    pub async fn upload_profile_picture(
+        &self,
+        user_id: uuid::Uuid,
+        bytes: Vec<u8>,
+        _content_type: &str,
+    ) -> Result<UploadImageResponse, AppError> {
+        const MAX_DIM: u32 = 256;
+        const JPEG_QUALITY: u8 = 85;
+
+        let img = image::load_from_memory(&bytes)
+            .map_err(|e| AppError::Validation(format!("Invalid image: {}", e)))?;
+
+        let img = if img.width() > MAX_DIM || img.height() > MAX_DIM {
+            img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Lanczos3)
+        } else {
+            img
+        };
+
+        let mut output = std::io::Cursor::new(Vec::new());
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut output, JPEG_QUALITY);
+        img.write_with_encoder(encoder)
+            .map_err(|e| AppError::Internal(format!("Image encode failed: {}", e)))?;
+        let jpeg_bytes = output.into_inner();
+
+        let client = self.s3_client.as_ref()
+            .ok_or_else(|| AppError::Internal("S3 upload not configured".to_string()))?;
+        let bucket = self.bucket.as_ref().unwrap();
+        let base_url = self.base_url.as_ref().unwrap();
+
+        let key = format!("profile-pictures/{}.jpg", user_id);
+
+        client
+            .put_object()
+            .bucket(bucket)
+            .key(&key)
+            .content_type("image/jpeg")
+            .body(ByteStream::from(jpeg_bytes))
+            .send()
+            .await
+            .map_err(|e| AppError::Internal(format!("S3 upload failed: {}", e)))?;
+
+        let s3_url = format!("{}/{}", base_url.trim_end_matches('/'), key);
+        Ok(UploadImageResponse { s3_url })
+    }
+
     /// Pre-signed PUT URL for task attachments (PDF, Office docs, images, video, zip — 50 MB max).
     pub async fn create_task_attachment_url(
         &self,

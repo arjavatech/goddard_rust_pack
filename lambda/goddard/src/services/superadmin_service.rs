@@ -40,6 +40,7 @@ pub struct SuperAdminResponse {
     pub role: String,
     pub is_verified: bool,
     pub phone_number: Option<String>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -190,6 +191,7 @@ impl SuperAdminService {
             role: u.role,
             is_verified: u.is_verified,
             phone_number: u.phone_number,
+            profile_pic_url: u.profile_pic_url,
         }).collect();
 
         let count = data.len();
@@ -219,6 +221,7 @@ impl SuperAdminService {
             role: updated.role,
             is_verified: updated.is_verified,
             phone_number: updated.phone_number,
+            profile_pic_url: updated.profile_pic_url,
         })
     }
 

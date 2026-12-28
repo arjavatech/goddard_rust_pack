@@ -19,8 +19,24 @@ use crate::{
     utils::ResponseUtils,
     error::AppError,
     middleware::auth::AuthContext,
+    models::schema::UserRole,
 };
 use axum::Extension;
+
+#[derive(Debug, Deserialize)]
+pub struct ProfilePicUrlRequest {
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminProfilePicUrlRequest {
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UserIdPathParam {
+    pub user_id: uuid::Uuid,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct VerificationQuery {
@@ -174,6 +190,30 @@ pub async fn get_admins_by_school(
         },
         Err(e) => e.into_response(),
     }
+}
+
+/// PATCH /users/me/profile-pic
+pub async fn save_profile_pic_url(
+    State(auth_service): State<Arc<AuthService>>,
+    Extension(auth): Extension<crate::middleware::auth::AuthContext>,
+    Json(body): Json<ProfilePicUrlRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    auth_service.save_profile_pic_url(auth.user_id, body.url).await?;
+    Ok(ResponseUtils::success(serde_json::json!({ "success": true })))
+}
+
+/// PATCH /users/:user_id/profile-pic (Admin/SuperAdmin only)
+pub async fn save_profile_pic_url_for_user(
+    State(auth_service): State<Arc<AuthService>>,
+    Extension(auth): Extension<crate::middleware::auth::AuthContext>,
+    axum::extract::Path(UserIdPathParam { user_id }): axum::extract::Path<UserIdPathParam>,
+    Json(body): Json<AdminProfilePicUrlRequest>,
+) -> Result<impl IntoResponse, AppError> {
+    if !matches!(auth.role, UserRole::Admin | UserRole::SuperAdmin) {
+        return Err(AppError::Authorization("Admin or SuperAdmin role required".to_string()));
+    }
+    auth_service.save_profile_pic_url(user_id, body.url).await?;
+    Ok(ResponseUtils::success(serde_json::json!({ "success": true })))
 }
 
 /// GET /users/me

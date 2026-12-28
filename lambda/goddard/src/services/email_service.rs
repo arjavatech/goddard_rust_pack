@@ -685,6 +685,42 @@ impl EmailService {
         self.dispatch(to, &subject, &html).await
     }
 
+    pub async fn send_task_created_email(
+        &self,
+        to: &str,
+        creator_name: &str,
+        task_number: i32,
+        task_title: &str,
+        project_name: &str,
+        priority: &str,
+        due_date: Option<&str>,
+        task_url: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("[TSK-{:03}] {} — task created", task_number, task_title);
+        let html = email_templates::task_created_html(
+            creator_name, task_number, task_title, project_name, priority, due_date, task_url,
+        );
+        self.dispatch(to, &subject, &html).await
+    }
+
+    pub async fn send_task_comment_email(
+        &self,
+        to: &str,
+        owner_name: &str,
+        commenter_name: &str,
+        task_number: i32,
+        task_title: &str,
+        project_name: &str,
+        comment: &str,
+        task_url: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("[TSK-{:03}] {} — new comment by {}", task_number, task_title, commenter_name);
+        let html = email_templates::task_comment_html(
+            owner_name, commenter_name, task_number, task_title, project_name, comment, task_url,
+        );
+        self.dispatch(to, &subject, &html).await
+    }
+
     pub async fn send_task_added_to_project_email(
         &self,
         to: &str,

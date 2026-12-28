@@ -246,6 +246,26 @@ impl TaskService {
         let task = self.dao.create_task(project_id, school_id, &req, auth.user_id).await?;
         self.dao.log_activity(task.id, auth.user_id, "created", None, None, None, None).await.ok();
 
+        // Email creator on task creation (non-fatal)
+        if let (Ok(creator), Ok(Some(proj))) = (
+            self.auth_dao.get_user_by_id(auth.user_id).await,
+            self.dao.get_project(task.project_id, auth.user_id, true).await,
+        ) {
+            let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task.id);
+            let creator_name = format!("{} {}", creator.first_name, creator.last_name);
+            let due_str = task.due_date.map(|d| d.format("%B %d, %Y").to_string());
+            self.email.send_task_created_email(
+                &creator.email,
+                &creator_name,
+                task.task_number,
+                &task.title,
+                &proj.name,
+                &task.priority,
+                due_str.as_deref(),
+                &task_url,
+            ).await.ok();
+        }
+
         if let Some(assignee_id) = assigned_to {
             self.dao.log_activity(task.id, auth.user_id, "assigned",
                 Some("assigned_to"), None, task.assigned_to_name.as_deref(), None).await.ok();
@@ -506,13 +526,37 @@ impl TaskService {
         for uid in notify_ids {
             self.notifications.notify_user(uid, CreateNotification {
                 school_id,
-                notification_type: "task_comment".to_string(),
+                notification_type: notification_type::TASK_COMMENT.to_string(),
                 title: format!("New comment on TSK-{:03}", task.task_number),
                 body: format!("{}: {}", commenter_name, truncate(&req.content, 80)),
                 action_url: Some(format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id)),
                 related_entity_id: Some(task_id),
                 related_entity_type: Some("task".to_string()),
             }).await;
+        }
+
+        // Email task owner when someone else comments (non-fatal)
+        if task.created_by != auth.user_id {
+            if let (Ok(owner), Ok(commenter_user)) = (
+                self.auth_dao.get_user_by_id(task.created_by).await,
+                self.auth_dao.get_user_by_id(auth.user_id).await,
+            ) {
+                if let Ok(Some(proj)) = self.dao.get_project(task.project_id, auth.user_id, true).await {
+                    let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id);
+                    let owner_name = format!("{} {}", owner.first_name, owner.last_name);
+                    let commenter_name_full = format!("{} {}", commenter_user.first_name, commenter_user.last_name);
+                    self.email.send_task_comment_email(
+                        &owner.email,
+                        &owner_name,
+                        &commenter_name_full,
+                        task.task_number,
+                        &task.title,
+                        &proj.name,
+                        &req.content,
+                        &task_url,
+                    ).await.ok();
+                }
+            }
         }
 
         Ok(comment)

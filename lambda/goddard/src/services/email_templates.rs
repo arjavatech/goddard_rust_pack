@@ -1102,6 +1102,100 @@ pub fn task_assigned_html(
     render_shell(accent, &headline, &preheader, &body, &cta)
 }
 
+pub fn task_created_html(
+    creator_name: &str,
+    task_number: i32,
+    task_title: &str,
+    project_name: &str,
+    priority: &str,
+    due_date: Option<&str>,
+    task_url: &str,
+) -> String {
+    let accent = "#059669";
+    let headline = format!("[TSK-{:03}] {} — task created", task_number, html_escape(task_title));
+    let preheader = format!("Your task in {} has been created.", html_escape(project_name));
+    let due_text = due_date.unwrap_or("No due date");
+    let priority_color = match priority {
+        "critical" => "#dc2626",
+        "high"     => "#ea580c",
+        "medium"   => "#d97706",
+        "low"      => "#16a34a",
+        _          => "#6b7280",
+    };
+    let details = format!(
+        r#"<table style="width:100%;border-collapse:collapse;margin:20px 0;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+          <tr style="background:#f9fafb;">
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;width:120px;">Task</td>
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">TSK-{number:03} — {title}</td>
+          </tr>
+          <tr><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;">Project</td><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#111827;">{project}</td></tr>
+          <tr><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;">Priority</td><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;"><span style="display:inline-block;padding:2px 10px;background:{pcolor}1a;color:{pcolor};border-radius:12px;font-size:12px;font-weight:600;text-transform:capitalize;">{priority}</span></td></tr>
+          <tr><td style="padding:12px 16px;color:#6b7280;font-size:13px;">Due Date</td><td style="padding:12px 16px;color:#111827;">{due}</td></tr>
+        </table>"#,
+        number = task_number,
+        title = html_escape(task_title),
+        project = html_escape(project_name),
+        pcolor = priority_color,
+        priority = html_escape(priority),
+        due = html_escape(due_text),
+    );
+    let body = format!(
+        r#"<p>Hi <strong>{creator}</strong>,</p>
+          <p>Your task has been created successfully.</p>
+          {details}
+          <p style="margin-top:20px;color:#6b7280;font-size:14px;">Log in to view full task details, add comments, or update the status.</p>"#,
+        creator = html_escape(creator_name),
+        details = details,
+    );
+    let cta = cta_button("View Task", task_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}
+
+pub fn task_comment_html(
+    owner_name: &str,
+    commenter_name: &str,
+    task_number: i32,
+    task_title: &str,
+    project_name: &str,
+    comment: &str,
+    task_url: &str,
+) -> String {
+    let accent = "#4f46e5";
+    let headline = format!("[TSK-{:03}] New comment on {}", task_number, html_escape(task_title));
+    let preheader = format!("{} commented on your task.", html_escape(commenter_name));
+    let comment_preview = if comment.len() > 300 {
+        format!("{}…", html_escape(&comment[..300]))
+    } else {
+        html_escape(comment)
+    };
+    let details = format!(
+        r#"<table style="width:100%;border-collapse:collapse;margin:20px 0;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+          <tr style="background:#f9fafb;">
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;width:120px;">Task</td>
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">TSK-{number:03} — {title}</td>
+          </tr>
+          <tr><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;">Project</td><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#111827;">{project}</td></tr>
+          <tr><td style="padding:12px 16px;color:#6b7280;font-size:13px;vertical-align:top;">Comment</td>
+              <td style="padding:12px 16px;color:#374151;font-style:italic;">&ldquo;{comment}&rdquo;</td></tr>
+        </table>"#,
+        number = task_number,
+        title = html_escape(task_title),
+        project = html_escape(project_name),
+        comment = comment_preview,
+    );
+    let body = format!(
+        r#"<p>Hi <strong>{owner}</strong>,</p>
+          <p><strong>{commenter}</strong> added a comment on your task.</p>
+          {details}
+          <p style="margin-top:20px;color:#6b7280;font-size:14px;">Log in to reply or view the full conversation.</p>"#,
+        owner = html_escape(owner_name),
+        commenter = html_escape(commenter_name),
+        details = details,
+    );
+    let cta = cta_button("View Comment", task_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}
+
 pub fn task_added_to_project_html(
     user_name: &str,
     inviter_name: &str,

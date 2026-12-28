@@ -28,6 +28,8 @@ pub mod taptime_mapping_service;
 pub mod taptime_service;
 pub mod upload_service;
 pub mod vendor_service;
+pub mod task_service;
+pub use task_service::TaskService;
 
 pub use admin_service::AdminService;
 pub use superadmin_service::SuperAdminService;

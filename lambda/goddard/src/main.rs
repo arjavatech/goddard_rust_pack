@@ -18,6 +18,13 @@ mod utils;
 
 use config::database::{get_db_pool, initialize_database};
 use controllers::{
+    task_controller::{
+        add_comment, add_member, add_watcher, create_label, create_project, create_task,
+        delete_attachment, delete_comment, delete_label, delete_project, delete_task, edit_comment,
+        get_my_tasks, get_project, get_task_full, list_activity, list_labels, list_members,
+        list_projects, list_tasks, move_task, register_attachment, remove_member, remove_watcher,
+        update_label, update_member, update_project, update_task, upload_attachment_intent,
+    },
     admin_controller::get_admin_dashboard_metrics,
     superadmin_controller::{
         delete_superadmin, invite_superadmin, list_superadmins, resend_superadmin_invite, update_superadmin,
@@ -183,7 +190,7 @@ use dao::{
     EmployeeFormSubmissionDao, EmployeeFormTemplateDao, EnrollmentDao, FormSubmissionDao,
     FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, SuperAdminDao,
     PortalDao, RequestDao, SchoolDao, StudentFormAssignmentDao, SurveyDao, TapTimeMappingDao,
-    VendorDao,
+    TaskDao, VendorDao,
 };
 use middleware::auth::{
     api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
@@ -196,7 +203,7 @@ use services::{
     FilloutService, FormSubmissionService, FormTemplateService, NotificationPushTrigger,
     NotificationService, OfferLetterService, SuperAdminService, PortalService, RequestService,
     SchoolService, StudentFormAssignmentService, SupabaseClient, SurveyService,
-    TapTimeMappingService, TapTimeService, UploadService, VendorService,
+    TapTimeMappingService, TapTimeService, TaskService, UploadService, VendorService,
 };
 use std::sync::Arc;
 
@@ -435,6 +442,15 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         upload_service.clone(),
         notification_service.clone(),
         admin_permission_dao.clone(),
+    ));
+
+    let task_service = Arc::new(TaskService::new(
+        TaskDao::new(pool.clone()),
+        school_dao.clone(),
+        notification_service.clone(),
+        upload_service.clone(),
+        email_service.clone(),
+        auth_dao.clone(),
     ));
 
     // Initialize tracing
@@ -1877,6 +1893,130 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             get(offer_letter_manual_pdf_url).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(offer_letter_service)
+        // Task Management APIs — Projects
+        .route(
+            "/task-projects",
+            post(create_project).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects",
+            get(list_projects).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id",
+            get(get_project).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id",
+            patch(update_project).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id",
+            delete(delete_project).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/members",
+            get(list_members).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/members",
+            post(add_member).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/members/:user_id",
+            patch(update_member).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/members/:user_id",
+            delete(remove_member).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/tasks",
+            post(create_task).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-projects/:id/tasks",
+            get(list_tasks).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — Individual tasks
+        .route(
+            "/tasks/:id",
+            get(get_task_full).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:id",
+            patch(update_task).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:id",
+            delete(delete_task).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:id/move",
+            patch(move_task).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:id/activity",
+            get(list_activity).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — Attachments (Phase 2)
+        .route(
+            "/tasks/:id/attachments/upload-url",
+            post(upload_attachment_intent).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:id/attachments",
+            post(register_attachment).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:task_id/attachments/:attachment_id",
+            delete(delete_attachment).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — Comments (Phase 2)
+        .route(
+            "/tasks/:id/comments",
+            post(add_comment).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:task_id/comments/:comment_id",
+            patch(edit_comment).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:task_id/comments/:comment_id",
+            delete(delete_comment).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — Watchers (Phase 3)
+        .route(
+            "/tasks/:id/watchers",
+            post(add_watcher).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/tasks/:task_id/watchers/:user_id",
+            delete(remove_watcher).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — My tasks (Phase 5)
+        .route(
+            "/my-tasks",
+            get(get_my_tasks).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        // Task Management APIs — Labels (Phase 3)
+        .route(
+            "/task-labels",
+            get(list_labels).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-labels",
+            post(create_label).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-labels/:label_id",
+            patch(update_label).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/task-labels/:label_id",
+            delete(delete_label).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .with_state(task_service)
         .layer(axum_middleware::from_fn(request_id_middleware))
         .layer(axum_middleware::from_fn(add_cors_headers))
         .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)); // 10 MB

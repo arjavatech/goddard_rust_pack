@@ -30,3 +30,4 @@ pub mod student_form_assignment_manual_pdf_controller;
 pub mod taptime_mapping_controller;
 pub mod upload_controller;
 pub mod vendor_controller;
+pub mod task_controller;

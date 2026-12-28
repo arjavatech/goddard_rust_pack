@@ -27,6 +27,8 @@ pub mod school_dao;
 pub mod student_form_assignment_dao;
 pub mod taptime_mapping_dao;
 pub mod vendor_dao;
+pub mod task_dao;
+pub use task_dao::TaskDao;
 pub use admin_dao::AdminDao;
 pub use superadmin_dao::SuperAdminDao;
 pub use admin_permission_dao::AdminPermissionDao;

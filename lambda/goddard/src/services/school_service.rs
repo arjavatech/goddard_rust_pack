@@ -104,6 +104,7 @@ impl SchoolService {
                 response.drive_enabled = features.drive_enabled;
                 response.offer_letter_enabled = features.offer_letter_enabled;
                 response.vendor_management_enabled = features.vendor_management_enabled;
+                response.task_management_enabled = features.task_management_enabled;
                 Ok(response)
             },
             Ok(Err(e)) => {
@@ -176,6 +177,7 @@ impl SchoolService {
         response.drive_enabled = features.drive_enabled;
         response.offer_letter_enabled = features.offer_letter_enabled;
         response.vendor_management_enabled = features.vendor_management_enabled;
+        response.task_management_enabled = features.task_management_enabled;
         Ok(response)
     }
 
@@ -371,6 +373,7 @@ impl SchoolService {
         school_response.drive_enabled = features.drive_enabled;
         school_response.offer_letter_enabled = features.offer_letter_enabled;
         school_response.vendor_management_enabled = features.vendor_management_enabled;
+        school_response.task_management_enabled = features.task_management_enabled;
         Ok(CreateSchoolWithOwnerResponse {
             school: school_response,
             owner: OwnerCreatedResponse {

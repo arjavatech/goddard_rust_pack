@@ -264,4 +264,30 @@ impl UploadService {
 
         Ok(())
     }
+
+    /// Pre-signed PUT URL for task attachments (PDF, Office docs, images, video, zip — 50 MB max).
+    pub async fn create_task_attachment_url(
+        &self,
+        key: &str,
+        content_type: &str,
+        file_size_bytes: i64,
+    ) -> Result<String, AppError> {
+        const MAX: i64 = 50 * 1024 * 1024;
+        if file_size_bytes <= 0 || file_size_bytes > MAX {
+            return Err(AppError::Validation("Attachment size must be between 1 byte and 50 MB".to_string()));
+        }
+        let client = self.s3_client.as_ref().ok_or_else(|| AppError::Internal("S3 not configured".to_string()))?;
+        let bucket = self.bucket.as_ref().ok_or_else(|| AppError::Internal("S3 bucket not configured".to_string()))?;
+        let config = PresigningConfig::expires_in(Duration::from_secs(300))
+            .map_err(|e| AppError::Internal(format!("Presign config error: {e}")))?;
+        let request = client.put_object()
+            .bucket(bucket)
+            .key(key)
+            .content_type(content_type)
+            .content_length(file_size_bytes)
+            .presigned(config)
+            .await
+            .map_err(|e| AppError::Internal(format!("Failed to create task attachment URL: {e}")))?;
+        Ok(request.uri().to_string())
+    }
 }

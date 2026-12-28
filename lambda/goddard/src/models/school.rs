@@ -15,6 +15,7 @@ pub struct SchoolFeatures {
     pub drive_enabled: bool,
     pub offer_letter_enabled: bool,
     pub vendor_management_enabled: bool,
+    pub task_management_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -28,6 +29,7 @@ pub enum SchoolFeature {
     Drive,
     OfferLetter,
     VendorManagement,
+    TaskManagement,
 }
 
 impl SchoolFeature {
@@ -42,6 +44,7 @@ impl SchoolFeature {
             Self::Drive => features.drive_enabled,
             Self::OfferLetter => features.offer_letter_enabled,
             Self::VendorManagement => features.vendor_management_enabled,
+            Self::TaskManagement => features.task_management_enabled,
         }
     }
 
@@ -56,6 +59,7 @@ impl SchoolFeature {
             Self::Drive => "Drive",
             Self::OfferLetter => "Offer Letter",
             Self::VendorManagement => "Vendor Management",
+            Self::TaskManagement => "Task Management",
         }
     }
 }
@@ -123,6 +127,7 @@ pub struct SchoolResponse {
     pub drive_enabled: bool,
     pub offer_letter_enabled: bool,
     pub vendor_management_enabled: bool,
+    pub task_management_enabled: bool,
     pub offer_letter_fillout_form_id: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
@@ -161,6 +166,7 @@ impl From<School> for SchoolResponse {
             drive_enabled: false,
             offer_letter_enabled: false,
             vendor_management_enabled: false,
+            task_management_enabled: false,
             offer_letter_fillout_form_id: school.offer_letter_fillout_form_id.clone(),
             created_at: school.created_at,
             updated_at: school.updated_at,

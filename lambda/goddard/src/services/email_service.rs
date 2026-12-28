@@ -664,6 +664,59 @@ impl EmailService {
         );
         self.dispatch(email, &subject, &html).await
     }
+
+    pub async fn send_task_assigned_email(
+        &self,
+        to: &str,
+        assignee_name: &str,
+        assigner_name: &str,
+        task_number: i32,
+        task_title: &str,
+        project_name: &str,
+        priority: &str,
+        due_date: Option<&str>,
+        task_url: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("[TSK-{:03}] {} — assigned to you", task_number, task_title);
+        let html = email_templates::task_assigned_html(
+            assignee_name, assigner_name, task_number,
+            task_title, project_name, priority, due_date, task_url,
+        );
+        self.dispatch(to, &subject, &html).await
+    }
+
+    pub async fn send_task_added_to_project_email(
+        &self,
+        to: &str,
+        user_name: &str,
+        inviter_name: &str,
+        project_name: &str,
+        access_level: &str,
+        project_url: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("You've been added to the \"{}\" project", project_name);
+        let html = email_templates::task_added_to_project_html(
+            user_name, inviter_name, project_name, access_level, project_url,
+        );
+        self.dispatch(to, &subject, &html).await
+    }
+
+    pub async fn send_task_overdue_email(
+        &self,
+        to: &str,
+        assignee_name: &str,
+        task_number: i32,
+        task_title: &str,
+        project_name: &str,
+        due_date_str: &str,
+        task_url: &str,
+    ) -> Result<(), AppError> {
+        let subject = format!("[TSK-{:03}] {} — overdue", task_number, task_title);
+        let html = email_templates::task_overdue_html(
+            assignee_name, task_number, task_title, project_name, due_date_str, task_url,
+        );
+        self.dispatch(to, &subject, &html).await
+    }
 }
 
 /// Resolve the parent dashboard base URL used in CTA buttons.

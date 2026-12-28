@@ -1044,3 +1044,144 @@ pub fn document_expiry_reminder_html(
     );
     render_shell(accent, headline, preheader, &body, "")
 }
+
+// ----- Task Management Email Templates -----
+
+pub fn task_assigned_html(
+    assignee_name: &str,
+    assigner_name: &str,
+    task_number: i32,
+    task_title: &str,
+    project_name: &str,
+    priority: &str,
+    due_date: Option<&str>,
+    task_url: &str,
+) -> String {
+    let accent = "#4f46e5";
+    let headline = format!("[TSK-{:03}] {} — assigned to you", task_number, html_escape(task_title));
+    let preheader = format!(
+        "{} assigned you a task in {}.",
+        html_escape(assigner_name),
+        html_escape(project_name)
+    );
+    let due_text = due_date.unwrap_or("No due date");
+    let priority_color = match priority {
+        "critical" => "#dc2626",
+        "high"     => "#ea580c",
+        "medium"   => "#d97706",
+        "low"      => "#16a34a",
+        _          => "#6b7280",
+    };
+    let details = format!(
+        r#"<table style="width:100%;border-collapse:collapse;margin:20px 0;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+          <tr style="background:#f9fafb;">
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;width:120px;">Task</td>
+            <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">TSK-{number:03} — {title}</td>
+          </tr>
+          <tr><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;">Project</td><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#111827;">{project}</td></tr>
+          <tr><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;">Priority</td><td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;"><span style="display:inline-block;padding:2px 10px;background:{pcolor}1a;color:{pcolor};border-radius:12px;font-size:12px;font-weight:600;text-transform:capitalize;">{priority}</span></td></tr>
+          <tr><td style="padding:12px 16px;color:#6b7280;font-size:13px;">Due Date</td><td style="padding:12px 16px;color:#111827;">{due}</td></tr>
+        </table>"#,
+        number = task_number,
+        title = html_escape(task_title),
+        project = html_escape(project_name),
+        pcolor = priority_color,
+        priority = html_escape(priority),
+        due = html_escape(due_text),
+    );
+    let body = format!(
+        r#"<p>Hi <strong>{assignee}</strong>,</p>
+          <p><strong>{assigner}</strong> assigned you a task.</p>
+          {details}
+          <p style="margin-top:20px;color:#6b7280;font-size:14px;">Log in to view full task details, add comments, or update the status.</p>"#,
+        assignee = html_escape(assignee_name),
+        assigner = html_escape(assigner_name),
+        details = details,
+    );
+    let cta = cta_button("View Task", task_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}
+
+pub fn task_added_to_project_html(
+    user_name: &str,
+    inviter_name: &str,
+    project_name: &str,
+    access_level: &str,
+    project_url: &str,
+) -> String {
+    let accent = "#0891b2";
+    let headline = format!("You've been added to \"{}\"", html_escape(project_name));
+    let preheader = format!(
+        "{} added you to the {} project.",
+        html_escape(inviter_name),
+        html_escape(project_name)
+    );
+    let level_label = match access_level {
+        "admin"  => "Admin — can manage tasks and members",
+        "viewer" => "Viewer — read-only access",
+        _        => "Member — can create and edit tasks",
+    };
+    let body = format!(
+        r#"<p>Hi <strong>{user}</strong>,</p>
+          <p><strong>{inviter}</strong> added you to the <strong>{project}</strong> task project.</p>
+          <table style="width:100%;border-collapse:collapse;margin:20px 0;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+            <tr style="background:#f9fafb;">
+              <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-size:13px;width:120px;">Project</td>
+              <td style="padding:12px 16px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827;">{project}</td>
+            </tr>
+            <tr>
+              <td style="padding:12px 16px;color:#6b7280;font-size:13px;">Your Role</td>
+              <td style="padding:12px 16px;color:#111827;">{level}</td>
+            </tr>
+          </table>
+          <p style="margin-top:20px;color:#6b7280;font-size:14px;">Click below to open the project board.</p>"#,
+        user = html_escape(user_name),
+        inviter = html_escape(inviter_name),
+        project = html_escape(project_name),
+        level = level_label,
+    );
+    let cta = cta_button("Open Project Board", project_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}
+
+pub fn task_overdue_html(
+    assignee_name: &str,
+    task_number: i32,
+    task_title: &str,
+    project_name: &str,
+    due_date_str: &str,
+    task_url: &str,
+) -> String {
+    let accent = "#dc2626";
+    let headline = format!("[TSK-{:03}] {} — overdue", task_number, html_escape(task_title));
+    let preheader = format!(
+        "Task TSK-{:03} was due on {} and has not been completed.",
+        task_number, due_date_str
+    );
+    let body = format!(
+        r#"<p>Hi <strong>{assignee}</strong>,</p>
+          <p>The following task was due on <strong>{due}</strong> and has not been marked as done.</p>
+          <table style="width:100%;border-collapse:collapse;margin:20px 0;border:1px solid #fecaca;border-radius:8px;overflow:hidden;">
+            <tr style="background:#fef2f2;">
+              <td style="padding:12px 16px;border-bottom:1px solid #fecaca;color:#6b7280;font-size:13px;width:120px;">Task</td>
+              <td style="padding:12px 16px;border-bottom:1px solid #fecaca;font-weight:600;color:#111827;">TSK-{number:03} — {title}</td>
+            </tr>
+            <tr style="background:#fef2f2;">
+              <td style="padding:12px 16px;border-bottom:1px solid #fecaca;color:#6b7280;font-size:13px;">Project</td>
+              <td style="padding:12px 16px;border-bottom:1px solid #fecaca;color:#111827;">{project}</td>
+            </tr>
+            <tr style="background:#fef2f2;">
+              <td style="padding:12px 16px;color:#6b7280;font-size:13px;">Was Due</td>
+              <td style="padding:12px 16px;color:#dc2626;font-weight:600;">{due}</td>
+            </tr>
+          </table>
+          <p style="margin-top:20px;color:#6b7280;font-size:14px;">Please update the status or reschedule the due date as soon as possible.</p>"#,
+        assignee = html_escape(assignee_name),
+        due = html_escape(due_date_str),
+        number = task_number,
+        title = html_escape(task_title),
+        project = html_escape(project_name),
+    );
+    let cta = cta_button("View Task", task_url, accent);
+    render_shell(accent, &headline, &preheader, &body, &cta)
+}

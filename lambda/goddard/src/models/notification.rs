@@ -26,6 +26,8 @@ pub mod notification_type {
     pub const OFFER_LETTER_SENT: &str = "offer_letter_sent";
     pub const OFFER_LETTER_ACCEPTED: &str = "offer_letter_accepted";
     pub const OFFER_LETTER_REJECTED: &str = "offer_letter_rejected";
+    pub const TASK_ASSIGNED: &str = "task_assigned";
+    pub const TASK_ADDED_TO_PROJECT: &str = "task_added_to_project";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

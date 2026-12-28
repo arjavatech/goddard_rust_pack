@@ -1046,6 +1046,7 @@ impl AuthService {
                 drive_enabled: features.drive_enabled,
                 offer_letter_enabled: features.offer_letter_enabled,
                 vendor_management_enabled: features.vendor_management_enabled,
+                task_management_enabled: features.task_management_enabled,
                 offer_letter_fillout_form_id: school.offer_letter_fillout_form_id,
                 created_at: school.created_at,
                 updated_at: school.updated_at,

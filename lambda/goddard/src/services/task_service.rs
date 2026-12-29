@@ -536,26 +536,37 @@ impl TaskService {
             }).await;
         }
 
-        // Email task owner when someone else comments (non-fatal)
+        // Email task creator + assignee when someone else comments (non-fatal, deduped)
+        let mut email_targets: Vec<Uuid> = Vec::new();
         if task.created_by != auth.user_id {
-            if let (Ok(owner), Ok(commenter_user)) = (
-                self.auth_dao.get_user_by_id(task.created_by).await,
+            email_targets.push(task.created_by);
+        }
+        if let Some(assignee_id) = task.assigned_to {
+            if assignee_id != auth.user_id && !email_targets.contains(&assignee_id) {
+                email_targets.push(assignee_id);
+            }
+        }
+        if !email_targets.is_empty() {
+            if let (Ok(commenter_user), Ok(Some(proj))) = (
                 self.auth_dao.get_user_by_id(auth.user_id).await,
+                self.dao.get_project(task.project_id, auth.user_id, true).await,
             ) {
-                if let Ok(Some(proj)) = self.dao.get_project(task.project_id, auth.user_id, true).await {
-                    let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id);
-                    let owner_name = format!("{} {}", owner.first_name, owner.last_name);
-                    let commenter_name_full = format!("{} {}", commenter_user.first_name, commenter_user.last_name);
-                    self.email.send_task_comment_email(
-                        &owner.email,
-                        &owner_name,
-                        &commenter_name_full,
-                        task.task_number,
-                        &task.title,
-                        &proj.name,
-                        &req.content,
-                        &task_url,
-                    ).await.ok();
+                let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id);
+                let commenter_name_full = format!("{} {}", commenter_user.first_name, commenter_user.last_name);
+                for recipient_id in email_targets {
+                    if let Ok(recipient) = self.auth_dao.get_user_by_id(recipient_id).await {
+                        let recipient_name = format!("{} {}", recipient.first_name, recipient.last_name);
+                        self.email.send_task_comment_email(
+                            &recipient.email,
+                            &recipient_name,
+                            &commenter_name_full,
+                            task.task_number,
+                            &task.title,
+                            &proj.name,
+                            &req.content,
+                            &task_url,
+                        ).await.ok();
+                    }
                 }
             }
         }

@@ -67,7 +67,7 @@ impl SchoolDao {
     pub async fn get_features(&self, school_id: Uuid) -> ApiResult<SchoolFeatures> {
         let client = self.get_connection().await?;
         client.query_opt(
-            "SELECT parent_management_enabled, employee_management_enabled, expense_management_enabled, taptime_enabled, conference_enabled, survey_enabled, COALESCE(drive_enabled, false) AS drive_enabled, COALESCE(offer_letter_enabled, false) AS offer_letter_enabled, COALESCE(vendor_management_enabled, false) AS vendor_management_enabled, COALESCE(task_management_enabled, false) AS task_management_enabled FROM schools WHERE id = $1 AND (is_active = true OR is_active IS NULL)",
+            "SELECT parent_management_enabled, employee_management_enabled, expense_management_enabled, taptime_enabled, conference_enabled, survey_enabled, COALESCE(drive_enabled, false) AS drive_enabled, COALESCE(offer_letter_enabled, false) AS offer_letter_enabled, COALESCE(vendor_management_enabled, false) AS vendor_management_enabled, COALESCE(task_management_enabled, false) AS task_management_enabled, COALESCE(calendar_enabled, false) AS calendar_enabled FROM schools WHERE id = $1 AND (is_active = true OR is_active IS NULL)",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to load school features: {e}")))?
             .map(|row| SchoolFeatures {
@@ -81,6 +81,7 @@ impl SchoolDao {
                 offer_letter_enabled: row.get("offer_letter_enabled"),
                 vendor_management_enabled: row.get("vendor_management_enabled"),
                 task_management_enabled: row.get("task_management_enabled"),
+                calendar_enabled: row.get("calendar_enabled"),
             })
             .ok_or_else(|| AppError::NotFound("School not found".into()))
     }
@@ -107,6 +108,7 @@ impl SchoolDao {
         let survey_enabled = request.survey_enabled.unwrap_or(false);
         let drive_enabled = request.drive_enabled.unwrap_or(false);
         let offer_letter_enabled = request.offer_letter_enabled.unwrap_or(false);
+        let calendar_enabled = request.calendar_enabled.unwrap_or(false);
 
         self.execute_with_connection(|client| async move {
 
@@ -119,8 +121,9 @@ impl SchoolDao {
                 r#"
                 INSERT INTO schools (id, name, subdomain, timezone, settings, is_active, created_at,
                     parent_management_enabled, employee_management_enabled, expense_management_enabled,
-                    taptime_enabled, conference_enabled, survey_enabled, drive_enabled, offer_letter_enabled)
-                VALUES (gen_random_uuid(), '{}', '{}', '{}', {}, true, NOW(), {}, {}, {}, {}, {}, {}, {}, {})
+                    taptime_enabled, conference_enabled, survey_enabled, drive_enabled, offer_letter_enabled,
+                    calendar_enabled)
+                VALUES (gen_random_uuid(), '{}', '{}', '{}', {}, true, NOW(), {}, {}, {}, {}, {}, {}, {}, {}, {})
                 RETURNING id, name, subdomain, timezone, settings, NULL::jsonb AS request_categories, NULL::jsonb AS location, is_active, created_at, updated_at
                 "#,
                 name.replace('\'', "''"),
@@ -134,7 +137,8 @@ impl SchoolDao {
                 conference_enabled,
                 survey_enabled,
                 drive_enabled,
-                offer_letter_enabled
+                offer_letter_enabled,
+                calendar_enabled
             );
 
             let result = client.simple_query(&query).await

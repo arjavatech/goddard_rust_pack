@@ -29,7 +29,9 @@ pub mod taptime_service;
 pub mod upload_service;
 pub mod vendor_service;
 pub mod task_service;
+pub mod school_activity_service;
 pub use task_service::TaskService;
+pub use school_activity_service::SchoolActivityService;
 
 pub use admin_service::AdminService;
 pub use superadmin_service::SuperAdminService;

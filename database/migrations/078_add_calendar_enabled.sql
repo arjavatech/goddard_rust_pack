@@ -1,0 +1,2 @@
+ALTER TABLE schools
+  ADD COLUMN IF NOT EXISTS calendar_enabled BOOLEAN NOT NULL DEFAULT false;

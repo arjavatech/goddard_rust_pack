@@ -18,11 +18,18 @@ mod utils;
 
 use config::database::{get_db_pool, initialize_database};
 use controllers::{
+    school_activity_controller::{
+        list_tags as list_activity_tags, create_tag as create_activity_tag,
+        update_tag as update_activity_tag, delete_tag as delete_activity_tag,
+        list_activities, create_activity, update_activity, delete_activity,
+        list_calendar_tasks, create_calendar_task, update_calendar_task, delete_calendar_task,
+    },
     task_controller::{
         add_comment, add_member, add_watcher, create_label, create_project, create_task,
         delete_attachment, delete_comment, delete_label, delete_project, delete_task, edit_comment,
         get_my_tasks, get_project, get_task_full, list_activity, list_labels, list_members,
-        list_projects, list_tasks, move_task, register_attachment, remove_member, remove_watcher,
+        list_projects, list_school_tasks, list_tasks, move_task, register_attachment,
+        remove_member, remove_watcher,
         update_label, update_member, update_project, update_task, upload_attachment_intent,
     },
     admin_controller::get_admin_dashboard_metrics,
@@ -192,7 +199,7 @@ use dao::{
     EmployeeFormSubmissionDao, EmployeeFormTemplateDao, EnrollmentDao, FormSubmissionDao,
     FormTemplateDao, HelpCenterDao, NavCountsDao, NotificationDao, OfferLetterDao, SuperAdminDao,
     PortalDao, RequestDao, SchoolDao, StudentFormAssignmentDao, SurveyDao, TapTimeMappingDao,
-    TaskDao, VendorDao,
+    TaskDao, VendorDao, SchoolActivityDao,
 };
 use middleware::auth::{
     api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
@@ -205,7 +212,7 @@ use services::{
     FilloutService, FormSubmissionService, FormTemplateService, NotificationPushTrigger,
     NotificationService, OfferLetterService, SuperAdminService, PortalService, RequestService,
     SchoolService, StudentFormAssignmentService, SupabaseClient, SurveyService,
-    TapTimeMappingService, TapTimeService, TaskService, UploadService, VendorService,
+    TapTimeMappingService, TapTimeService, TaskService, UploadService, VendorService, SchoolActivityService,
 };
 use std::sync::Arc;
 
@@ -444,6 +451,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         upload_service.clone(),
         notification_service.clone(),
         admin_permission_dao.clone(),
+    ));
+
+    let school_activity_service = Arc::new(SchoolActivityService::new(
+        SchoolActivityDao::new(pool.clone()),
     ));
 
     let task_service = Arc::new(TaskService::new(
@@ -1286,7 +1297,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         // School members — unified employees + admins list for form assignment UI
         .route(
             "/school-members",
-            get(get_school_members).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            get(get_school_members).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         // Admin Form Assignments (SuperAdmin assigns forms to admin users)
         .route(
@@ -2015,6 +2026,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             "/my-tasks",
             get(get_my_tasks).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
+        .route(
+            "/school-tasks",
+            get(list_school_tasks).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
         // Task Management APIs — Labels (Phase 3)
         .route(
             "/task-labels",
@@ -2033,6 +2048,56 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             delete(delete_label).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .with_state(task_service)
+        // School Activity APIs
+        .route(
+            "/school-activity-tags",
+            get(list_activity_tags).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/school-activity-tags",
+            post(create_activity_tag).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-activity-tags/:id",
+            patch(update_activity_tag).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-activity-tags/:id",
+            delete(delete_activity_tag).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-activities",
+            get(list_activities).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/school-activities",
+            post(create_activity).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-activities/:id",
+            patch(update_activity).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-activities/:id",
+            delete(delete_activity).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-calendar-tasks",
+            get(list_calendar_tasks).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/school-calendar-tasks",
+            post(create_calendar_task).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-calendar-tasks/:id",
+            patch(update_calendar_task).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/school-calendar-tasks/:id",
+            delete(delete_calendar_task).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .with_state(school_activity_service)
         .layer(axum::Extension(upload_service))
         .layer(axum_middleware::from_fn(request_id_middleware))
         .layer(axum_middleware::from_fn(add_cors_headers))

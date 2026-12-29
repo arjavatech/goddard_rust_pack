@@ -132,7 +132,8 @@ pub struct UpdateTaskRequest {
     pub task_type: Option<String>,
     pub status: Option<String>,
     pub priority: Option<String>,
-    pub assigned_to: Option<Uuid>,
+    #[serde(default, deserialize_with = "deserialize_optional_option")]
+    pub assigned_to: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "deserialize_optional_option")]
     pub due_date: Option<Option<DateTime<Utc>>>,
     pub labels: Option<Vec<String>>,
@@ -273,6 +274,16 @@ pub struct AddWatcherRequest {
 #[serde(rename_all = "camelCase")]
 pub struct MyTasksQuery {
     pub school_id: Option<Uuid>,
+}
+
+// ── School tasks query (calendar) ─────────────────────────────────────────────
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchoolTaskQuery {
+    pub school_id: Uuid,
+    pub start_date: Option<chrono::NaiveDate>,
+    pub end_date: Option<chrono::NaiveDate>,
 }
 
 // ── Labels ────────────────────────────────────────────────────────────────────

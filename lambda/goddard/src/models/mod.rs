@@ -28,6 +28,7 @@ pub mod student_form_assignment_review;
 pub mod student_form_assignment_revoke;
 pub mod upload;
 pub mod task;
+pub mod school_activity;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

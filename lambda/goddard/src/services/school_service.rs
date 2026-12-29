@@ -105,6 +105,7 @@ impl SchoolService {
                 response.offer_letter_enabled = features.offer_letter_enabled;
                 response.vendor_management_enabled = features.vendor_management_enabled;
                 response.task_management_enabled = features.task_management_enabled;
+                response.calendar_enabled = features.calendar_enabled;
                 Ok(response)
             },
             Ok(Err(e)) => {
@@ -291,6 +292,7 @@ impl SchoolService {
             drive_enabled: request.school.drive_enabled,
             offer_letter_enabled: request.school.offer_letter_enabled,
             vendor_management_enabled: request.school.vendor_management_enabled,
+            calendar_enabled: request.school.calendar_enabled,
         };
 
         println!("[SchoolService] Creating school with 10s timeout");

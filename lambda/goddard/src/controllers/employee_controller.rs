@@ -798,7 +798,7 @@ pub async fn get_school_members(
     Extension(auth): Extension<AuthContext>,
     Query(q): Query<SchoolMembersQuery>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    check_permission_admin_or_superadmin(&auth, &q.school_id)?;
+    check_permission_school_access(&auth, &q.school_id)?;
     let members = svc.get_school_members(q.school_id).await?;
     Ok(Json(serde_json::json!(members)))
 }

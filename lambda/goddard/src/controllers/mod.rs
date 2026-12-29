@@ -31,3 +31,4 @@ pub mod taptime_mapping_controller;
 pub mod upload_controller;
 pub mod vendor_controller;
 pub mod task_controller;
+pub mod school_activity_controller;

@@ -1,0 +1,366 @@
+use deadpool_postgres::Pool;
+use uuid::Uuid;
+use chrono::NaiveDate;
+
+use crate::error::{ApiResult, AppError};
+use crate::models::school_activity::{
+    CreateActivityRequest, CreateTagRequest, SchoolActivity, SchoolActivityTag,
+    UpdateActivityRequest, UpdateTagRequest, SYSTEM_TAGS,
+    SchoolCalendarTask, CreateCalendarTaskRequest, UpdateCalendarTaskRequest,
+};
+
+#[derive(Clone)]
+pub struct SchoolActivityDao {
+    pool: Pool,
+}
+
+impl SchoolActivityDao {
+    pub fn new(pool: Pool) -> Self {
+        Self { pool }
+    }
+
+    async fn conn(&self) -> ApiResult<deadpool_postgres::Object> {
+        self.pool
+            .get()
+            .await
+            .map_err(|e| AppError::Database(format!("DB pool error: {e}")))
+    }
+
+    // ── Tags ─────────────────────────────────────────────────────────────────
+
+    pub async fn list_tags(&self, school_id: Uuid) -> ApiResult<Vec<SchoolActivityTag>> {
+        let client = self.conn().await?;
+
+        let count: i64 = client
+            .query_one(
+                "SELECT COUNT(*) FROM school_activity_tags WHERE school_id = $1 AND is_system = TRUE",
+                &[&school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?
+            .get(0);
+
+        if count == 0 {
+            for (name, color) in SYSTEM_TAGS {
+                client
+                    .execute(
+                        "INSERT INTO school_activity_tags (school_id, name, color, is_system) \
+                         VALUES ($1, $2, $3, TRUE) ON CONFLICT (school_id, name) DO NOTHING",
+                        &[&school_id, name, color],
+                    )
+                    .await
+                    .map_err(|e| AppError::Database(e.to_string()))?;
+            }
+        }
+
+        let rows = client
+            .query(
+                "SELECT id, school_id, name, color, is_system, created_at \
+                 FROM school_activity_tags WHERE school_id = $1 ORDER BY is_system DESC, name ASC",
+                &[&school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        Ok(rows.iter().map(Self::row_to_tag).collect())
+    }
+
+    pub async fn create_tag(
+        &self,
+        req: &CreateTagRequest,
+        created_by: Uuid,
+    ) -> ApiResult<SchoolActivityTag> {
+        let client = self.conn().await?;
+        let row = client
+            .query_one(
+                "INSERT INTO school_activity_tags (school_id, name, color, is_system, created_by) \
+                 VALUES ($1, $2, $3, FALSE, $4) \
+                 RETURNING id, school_id, name, color, is_system, created_at",
+                &[&req.school_id, &req.name, &req.color, &created_by],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(Self::row_to_tag(&row))
+    }
+
+    pub async fn update_tag(
+        &self,
+        tag_id: Uuid,
+        school_id: Uuid,
+        req: &UpdateTagRequest,
+    ) -> ApiResult<SchoolActivityTag> {
+        let client = self.conn().await?;
+        let row = client
+            .query_one(
+                "UPDATE school_activity_tags \
+                 SET name = COALESCE($1, name), color = COALESCE($2, color) \
+                 WHERE id = $3 AND school_id = $4 AND is_system = FALSE \
+                 RETURNING id, school_id, name, color, is_system, created_at",
+                &[&req.name, &req.color, &tag_id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(Self::row_to_tag(&row))
+    }
+
+    pub async fn delete_tag(&self, tag_id: Uuid, school_id: Uuid) -> ApiResult<bool> {
+        let client = self.conn().await?;
+        let n = client
+            .execute(
+                "DELETE FROM school_activity_tags WHERE id = $1 AND school_id = $2 AND is_system = FALSE",
+                &[&tag_id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n > 0)
+    }
+
+    fn row_to_tag(row: &tokio_postgres::Row) -> SchoolActivityTag {
+        SchoolActivityTag {
+            id:        row.get("id"),
+            school_id: row.get("school_id"),
+            name:      row.get("name"),
+            color:     row.get("color"),
+            is_system: row.get("is_system"),
+            created_at: row.get("created_at"),
+        }
+    }
+
+    // ── Activities ───────────────────────────────────────────────────────────
+
+    pub async fn create_activity(
+        &self,
+        req: &CreateActivityRequest,
+        created_by: Uuid,
+    ) -> ApiResult<SchoolActivity> {
+        let client = self.conn().await?;
+        let is_all_day = req.is_all_day.unwrap_or(true);
+        let row = client
+            .query_one(
+                "INSERT INTO school_activities \
+                 (school_id, tag_id, title, description, start_date, end_date, \
+                  start_time, end_time, is_all_day, location, created_by) \
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) \
+                 RETURNING id",
+                &[
+                    &req.school_id, &req.tag_id, &req.title, &req.description,
+                    &req.start_date, &req.end_date,
+                    &req.start_time, &req.end_time,
+                    &is_all_day, &req.location, &created_by,
+                ],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+
+        let id: Uuid = row.get(0);
+        self.get_by_id(id).await?.ok_or_else(|| AppError::NotFound("Activity not found".into()))
+    }
+
+    pub async fn list_activities(
+        &self,
+        school_id: Uuid,
+        start_date: Option<NaiveDate>,
+        end_date: Option<NaiveDate>,
+    ) -> ApiResult<Vec<SchoolActivity>> {
+        let client = self.conn().await?;
+        let rows = client
+            .query(
+                "SELECT a.id, a.school_id, a.tag_id, t.name AS tag_name, t.color AS tag_color, \
+                        a.title, a.description, a.start_date, a.end_date, \
+                        a.start_time::text AS start_time, a.end_time::text AS end_time, \
+                        a.is_all_day, a.location, a.created_by, a.created_at, a.updated_at \
+                 FROM school_activities a \
+                 LEFT JOIN school_activity_tags t ON t.id = a.tag_id \
+                 WHERE a.school_id = $1 \
+                   AND ($2::date IS NULL OR a.start_date >= $2) \
+                   AND ($3::date IS NULL OR a.start_date <= $3) \
+                 ORDER BY a.start_date ASC, a.start_time ASC NULLS LAST",
+                &[&school_id, &start_date, &end_date],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(rows.iter().map(Self::row_to_activity).collect())
+    }
+
+    pub async fn get_by_id(&self, id: Uuid) -> ApiResult<Option<SchoolActivity>> {
+        let client = self.conn().await?;
+        let row = client
+            .query_opt(
+                "SELECT a.id, a.school_id, a.tag_id, t.name AS tag_name, t.color AS tag_color, \
+                        a.title, a.description, a.start_date, a.end_date, \
+                        a.start_time::text AS start_time, a.end_time::text AS end_time, \
+                        a.is_all_day, a.location, a.created_by, a.created_at, a.updated_at \
+                 FROM school_activities a \
+                 LEFT JOIN school_activity_tags t ON t.id = a.tag_id \
+                 WHERE a.id = $1",
+                &[&id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.as_ref().map(Self::row_to_activity))
+    }
+
+    pub async fn update_activity(
+        &self,
+        id: Uuid,
+        school_id: Uuid,
+        req: &UpdateActivityRequest,
+    ) -> ApiResult<SchoolActivity> {
+        let client = self.conn().await?;
+        client
+            .execute(
+                "UPDATE school_activities SET \
+                    tag_id      = COALESCE($1, tag_id), \
+                    title       = COALESCE($2, title), \
+                    description = COALESCE($3, description), \
+                    start_date  = COALESCE($4, start_date), \
+                    end_date    = COALESCE($5, end_date), \
+                    start_time  = COALESCE($6::time, start_time), \
+                    end_time    = COALESCE($7::time, end_time), \
+                    is_all_day  = COALESCE($8, is_all_day), \
+                    location    = COALESCE($9, location), \
+                    updated_at  = NOW() \
+                 WHERE id = $10 AND school_id = $11",
+                &[
+                    &req.tag_id, &req.title, &req.description,
+                    &req.start_date, &req.end_date,
+                    &req.start_time, &req.end_time,
+                    &req.is_all_day, &req.location,
+                    &id, &school_id,
+                ],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        self.get_by_id(id).await?.ok_or_else(|| AppError::NotFound("Activity not found".into()))
+    }
+
+    pub async fn delete_activity(&self, id: Uuid, school_id: Uuid) -> ApiResult<bool> {
+        let client = self.conn().await?;
+        let n = client
+            .execute(
+                "DELETE FROM school_activities WHERE id = $1 AND school_id = $2",
+                &[&id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n > 0)
+    }
+
+    fn row_to_activity(row: &tokio_postgres::Row) -> SchoolActivity {
+        SchoolActivity {
+            id:          row.get("id"),
+            school_id:   row.get("school_id"),
+            tag_id:      row.get("tag_id"),
+            tag_name:    row.get("tag_name"),
+            tag_color:   row.get("tag_color"),
+            title:       row.get("title"),
+            description: row.get("description"),
+            start_date:  row.get("start_date"),
+            end_date:    row.get("end_date"),
+            start_time:  row.get("start_time"),
+            end_time:    row.get("end_time"),
+            is_all_day:  row.get("is_all_day"),
+            location:    row.get("location"),
+            created_by:  row.get("created_by"),
+            created_at:  row.get("created_at"),
+            updated_at:  row.get("updated_at"),
+        }
+    }
+
+    // ── Calendar tasks ───────────────────────────────────────────────────────
+
+    pub async fn list_calendar_tasks(
+        &self,
+        school_id: Uuid,
+        start_date: Option<NaiveDate>,
+        end_date: Option<NaiveDate>,
+    ) -> ApiResult<Vec<SchoolCalendarTask>> {
+        let client = self.conn().await?;
+        let rows = client
+            .query(
+                "SELECT id, school_id, title, description, due_date, priority, \
+                        created_by, created_at, updated_at \
+                 FROM school_calendar_tasks \
+                 WHERE school_id = $1 \
+                   AND ($2::date IS NULL OR due_date >= $2) \
+                   AND ($3::date IS NULL OR due_date <= $3) \
+                 ORDER BY due_date ASC",
+                &[&school_id, &start_date, &end_date],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(rows.iter().map(Self::row_to_calendar_task).collect())
+    }
+
+    pub async fn create_calendar_task(
+        &self,
+        req: &CreateCalendarTaskRequest,
+        created_by: Uuid,
+    ) -> ApiResult<SchoolCalendarTask> {
+        let priority = req.priority.as_deref().unwrap_or("none");
+        let client = self.conn().await?;
+        let row = client
+            .query_one(
+                "INSERT INTO school_calendar_tasks \
+                 (school_id, title, description, due_date, priority, created_by) \
+                 VALUES ($1, $2, $3, $4, $5, $6) \
+                 RETURNING id, school_id, title, description, due_date, priority, \
+                           created_by, created_at, updated_at",
+                &[&req.school_id, &req.title, &req.description, &req.due_date, &priority, &created_by],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(Self::row_to_calendar_task(&row))
+    }
+
+    pub async fn update_calendar_task(
+        &self,
+        id: Uuid,
+        school_id: Uuid,
+        req: &UpdateCalendarTaskRequest,
+    ) -> ApiResult<SchoolCalendarTask> {
+        let client = self.conn().await?;
+        let row = client
+            .query_one(
+                "UPDATE school_calendar_tasks SET \
+                    title       = COALESCE($1, title), \
+                    description = COALESCE($2, description), \
+                    due_date    = COALESCE($3, due_date), \
+                    priority    = COALESCE($4, priority), \
+                    updated_at  = NOW() \
+                 WHERE id = $5 AND school_id = $6 \
+                 RETURNING id, school_id, title, description, due_date, priority, \
+                           created_by, created_at, updated_at",
+                &[&req.title, &req.description, &req.due_date, &req.priority, &id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(Self::row_to_calendar_task(&row))
+    }
+
+    pub async fn delete_calendar_task(&self, id: Uuid, school_id: Uuid) -> ApiResult<bool> {
+        let client = self.conn().await?;
+        let n = client
+            .execute(
+                "DELETE FROM school_calendar_tasks WHERE id = $1 AND school_id = $2",
+                &[&id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(n > 0)
+    }
+
+    fn row_to_calendar_task(row: &tokio_postgres::Row) -> SchoolCalendarTask {
+        SchoolCalendarTask {
+            id:          row.get("id"),
+            school_id:   row.get("school_id"),
+            title:       row.get("title"),
+            description: row.get("description"),
+            due_date:    row.get("due_date"),
+            priority:    row.get("priority"),
+            created_by:  row.get("created_by"),
+            created_at:  row.get("created_at"),
+            updated_at:  row.get("updated_at"),
+        }
+    }
+}

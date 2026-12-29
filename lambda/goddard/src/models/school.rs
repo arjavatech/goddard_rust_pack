@@ -16,6 +16,7 @@ pub struct SchoolFeatures {
     pub offer_letter_enabled: bool,
     pub vendor_management_enabled: bool,
     pub task_management_enabled: bool,
+    pub calendar_enabled: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -30,6 +31,7 @@ pub enum SchoolFeature {
     OfferLetter,
     VendorManagement,
     TaskManagement,
+    Calendar,
 }
 
 impl SchoolFeature {
@@ -45,6 +47,7 @@ impl SchoolFeature {
             Self::OfferLetter => features.offer_letter_enabled,
             Self::VendorManagement => features.vendor_management_enabled,
             Self::TaskManagement => features.task_management_enabled,
+            Self::Calendar => features.calendar_enabled,
         }
     }
 
@@ -60,6 +63,7 @@ impl SchoolFeature {
             Self::OfferLetter => "Offer Letter",
             Self::VendorManagement => "Vendor Management",
             Self::TaskManagement => "Task Management",
+            Self::Calendar => "Calendar",
         }
     }
 }
@@ -94,6 +98,7 @@ pub struct CreateSchoolRequest {
     pub drive_enabled: Option<bool>,
     pub offer_letter_enabled: Option<bool>,
     pub vendor_management_enabled: Option<bool>,
+    pub calendar_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -128,6 +133,7 @@ pub struct SchoolResponse {
     pub offer_letter_enabled: bool,
     pub vendor_management_enabled: bool,
     pub task_management_enabled: bool,
+    pub calendar_enabled: bool,
     pub offer_letter_fillout_form_id: Option<String>,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
@@ -167,6 +173,7 @@ impl From<School> for SchoolResponse {
             offer_letter_enabled: false,
             vendor_management_enabled: false,
             task_management_enabled: false,
+            calendar_enabled: false,
             offer_letter_fillout_form_id: school.offer_letter_fillout_form_id.clone(),
             created_at: school.created_at,
             updated_at: school.updated_at,
@@ -233,6 +240,7 @@ pub struct SchoolInfo {
     pub drive_enabled: Option<bool>,
     pub offer_letter_enabled: Option<bool>,
     pub vendor_management_enabled: Option<bool>,
+    pub calendar_enabled: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]

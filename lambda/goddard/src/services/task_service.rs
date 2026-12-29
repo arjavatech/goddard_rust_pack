@@ -290,6 +290,16 @@ impl TaskService {
         self.dao.list_tasks(project_id, &query).await
     }
 
+    pub async fn list_school_tasks(
+        &self,
+        _auth: &AuthContext,
+        school_id: Uuid,
+        start_date: Option<chrono::NaiveDate>,
+        end_date: Option<chrono::NaiveDate>,
+    ) -> ApiResult<Vec<TaskItem>> {
+        self.dao.list_school_tasks(school_id, start_date, end_date).await
+    }
+
     pub async fn get_task(&self, auth: &AuthContext, task_id: Uuid) -> ApiResult<TaskItem> {
         let task = self.dao.get_task(task_id).await?
             .ok_or_else(|| AppError::NotFound("Task".to_string()))?;

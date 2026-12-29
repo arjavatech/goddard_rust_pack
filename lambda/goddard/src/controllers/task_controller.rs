@@ -246,6 +246,14 @@ pub async fn get_my_tasks(
     Ok(Json(svc.list_my_tasks(&auth, query).await?))
 }
 
+pub async fn list_school_tasks(
+    State(svc): State<Arc<TaskService>>,
+    Extension(auth): Extension<AuthContext>,
+    Query(query): Query<SchoolTaskQuery>,
+) -> Result<Json<Vec<TaskItem>>, AppError> {
+    Ok(Json(svc.list_school_tasks(&auth, query.school_id, query.start_date, query.end_date).await?))
+}
+
 // ── Labels (Phase 3) ─────────────────────────────────────────────────────────
 
 pub async fn list_labels(

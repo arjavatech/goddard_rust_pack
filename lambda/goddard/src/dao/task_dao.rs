@@ -407,6 +407,40 @@ impl TaskDao {
         Ok(items)
     }
 
+    pub async fn list_school_tasks(
+        &self,
+        school_id: Uuid,
+        start_date: Option<chrono::NaiveDate>,
+        end_date: Option<chrono::NaiveDate>,
+    ) -> ApiResult<Vec<TaskItem>> {
+        let client = self.conn().await?;
+        let rows = client.query(
+            r#"SELECT
+                t.*,
+                cb.first_name || ' ' || cb.last_name AS created_by_name,
+                ua.first_name || ' ' || ua.last_name AS assigned_to_name,
+                (SELECT COUNT(*) FROM task_attachments ta WHERE ta.task_id = t.id) AS attachment_count
+               FROM tasks t
+               LEFT JOIN users cb ON cb.id = t.created_by
+               LEFT JOIN users ua ON ua.id = t.assigned_to
+               WHERE t.school_id = $1
+                 AND t.due_date IS NOT NULL
+                 AND ($2::date IS NULL OR t.due_date::date >= $2)
+                 AND ($3::date IS NULL OR t.due_date::date <= $3)
+               ORDER BY t.due_date ASC"#,
+            &[&school_id, &start_date, &end_date],
+        ).await.map_err(|e| AppError::Database(e.to_string()))?;
+
+        let mut items = Vec::new();
+        for r in &rows {
+            let created_by_name: Option<String> = r.get("created_by_name");
+            let assigned_to_name: Option<String> = r.get("assigned_to_name");
+            let attachment_count: i64 = r.get("attachment_count");
+            items.push(self.row_to_task_item(r, created_by_name, assigned_to_name, attachment_count).await?);
+        }
+        Ok(items)
+    }
+
     pub async fn get_task(&self, task_id: Uuid) -> ApiResult<Option<TaskItem>> {
         let client = self.conn().await?;
         let row_opt = client.query_opt(
@@ -443,6 +477,7 @@ impl TaskDao {
         let watchers_ref = req.watchers.as_ref();
         let checklist_ref = req.checklist.as_ref();
 
+        let assigned_to_val: Option<Option<Uuid>> = req.assigned_to;
         let due_date_val: Option<Option<chrono::DateTime<chrono::Utc>>> = req.due_date;
 
         let row = client.query_one(
@@ -468,8 +503,8 @@ impl TaskDao {
                 &req.task_type.as_deref(),
                 &req.status.as_deref(),
                 &req.priority.as_deref(),
-                &req.assigned_to.is_some(),
-                &req.assigned_to,
+                &assigned_to_val.is_some(),
+                &assigned_to_val.flatten(),
                 &due_date_val.is_some(),
                 &due_date_val.flatten(),
                 &labels_ref.map(|v| v.as_slice()),

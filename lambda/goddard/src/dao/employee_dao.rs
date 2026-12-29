@@ -267,16 +267,16 @@ impl EmployeeDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT u.id, u.first_name, u.last_name, u.email, 'Teacher'::text AS role, 'employee'::text AS member_type
+            "SELECT u.id, u.first_name, u.last_name, u.email, 'Teacher'::text AS role, 'employee'::text AS member_type, u.profile_pic_url
              FROM employees e JOIN users u ON u.id = e.user_id
              WHERE e.school_id = $1 AND (e.is_active = true OR e.is_active IS NULL)
                AND u.role NOT IN ('Admin', 'SuperAdmin')
              UNION ALL
-             SELECT u.id, u.first_name, u.last_name, u.email, u.role, 'admin'::text AS member_type
+             SELECT u.id, u.first_name, u.last_name, u.email, u.role, 'admin'::text AS member_type, u.profile_pic_url
              FROM users u
              WHERE u.school_id = $1 AND u.role IN ('Admin', 'SuperAdmin') AND (u.is_active = true OR u.is_active IS NULL)
              UNION ALL
-             SELECT u.id, u.first_name, u.last_name, u.email, 'Vendor'::text AS role, 'vendor'::text AS member_type
+             SELECT u.id, u.first_name, u.last_name, u.email, 'Vendor'::text AS role, 'vendor'::text AS member_type, u.profile_pic_url
              FROM vendors v JOIN users u ON u.id = v.user_id
              WHERE v.school_id = $1 AND (v.is_active = true OR v.is_active IS NULL)
              ORDER BY first_name, last_name",
@@ -290,6 +290,7 @@ impl EmployeeDao {
             email: row.get("email"),
             role: row.get("role"),
             member_type: row.get("member_type"),
+            profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
         }).collect())
     }
 

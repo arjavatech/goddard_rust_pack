@@ -1126,7 +1126,8 @@ impl EmployeeFormAssignmentDao {
                    efa.assigned_at,
                    COALESCE(u.role, 'Vendor'::text) AS user_role,
                    efa.vendor_id,
-                   efa.is_secure
+                   efa.is_secure,
+                   COALESCE(u.profile_pic_url, vu.profile_pic_url) AS profile_pic_url
             FROM employee_form_assignments efa
             LEFT JOIN employees e ON e.id = efa.employee_id
             LEFT JOIN users u ON u.id = efa.user_id AND efa.vendor_id IS NULL
@@ -1165,6 +1166,7 @@ impl EmployeeFormAssignmentDao {
                     }
                 },
                 is_secure: row.try_get("is_secure").unwrap_or(false),
+                profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
             }
         }).collect())
     }

@@ -439,6 +439,7 @@ pub struct EmployeeFormAssignmentDetailItem {
     pub assigned_at: Option<NaiveDateTime>,
     pub assignee_type: String, // "employee", "admin", or "vendor"
     pub is_secure: bool,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -467,6 +468,7 @@ pub struct SchoolMember {
     pub email: Option<String>,
     pub role: String,
     pub member_type: String,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

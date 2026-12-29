@@ -207,6 +207,7 @@ pub struct DocumentAssignmentItem {
     pub expiry_status: Option<String>,
     pub is_secure: bool,
     pub secured_by_name: Option<String>,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

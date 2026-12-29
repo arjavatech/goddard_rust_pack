@@ -354,7 +354,8 @@ impl DocumentRequestDao {
               END AS expiry_status,
               a.vendor_id,
               a.is_secure,
-              sb.first_name || ' ' || sb.last_name AS secured_by_name
+              sb.first_name || ' ' || sb.last_name AS secured_by_name,
+              COALESCE(u.profile_pic_url, au.profile_pic_url, vu.profile_pic_url) AS profile_pic_url
               FROM document_request_assignments a JOIN document_requests r ON r.id=a.document_request_id
               LEFT JOIN children c ON c.id=a.child_id LEFT JOIN enrollments e ON e.id=a.enrollment_id LEFT JOIN users p ON p.id=c.parent_id LEFT JOIN classrooms cl ON cl.id=e.classroom_id
               LEFT JOIN employees emp ON emp.id=a.employee_id LEFT JOIN users u ON u.id=emp.user_id
@@ -383,6 +384,7 @@ impl DocumentRequestDao {
         vendor_id:row.try_get(35).ok().flatten(),
         is_secure:row.try_get(36).unwrap_or(false),
         secured_by_name:row.try_get(37).ok().flatten(),
+        profile_pic_url:row.try_get("profile_pic_url").ok().flatten(),
     }}
 
     pub async fn assignment_access(&self, assignment_id: Uuid, user_id: Uuid, admin: bool) -> ApiResult<(Uuid,String,String)> {

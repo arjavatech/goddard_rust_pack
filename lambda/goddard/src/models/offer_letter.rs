@@ -35,6 +35,7 @@ pub struct OfferLetter {
     pub is_manually_uploaded: bool,
     pub manually_uploaded_pdf_url: Option<String>,
     pub role: String,
+    pub profile_pic_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

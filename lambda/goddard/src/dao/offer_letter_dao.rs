@@ -48,6 +48,7 @@ impl OfferLetterDao {
             is_manually_uploaded: row.try_get("is_manually_uploaded").unwrap_or(false),
             manually_uploaded_pdf_url: row.try_get("manually_uploaded_pdf_url").unwrap_or(None),
             role: row.try_get("role").unwrap_or_else(|_| "employee".to_string()),
+            profile_pic_url: row.try_get("profile_pic_url").ok().flatten(),
         }
     }
 
@@ -314,7 +315,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT * FROM offer_letters WHERE school_id = $1 AND is_current = TRUE ORDER BY created_at DESC",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol LEFT JOIN users u ON u.email = ol.email WHERE ol.school_id = $1 AND ol.is_current = TRUE ORDER BY ol.created_at DESC",
             &[&school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to list offer letters: {}", e)))?;
 

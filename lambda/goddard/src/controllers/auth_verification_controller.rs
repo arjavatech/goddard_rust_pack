@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Query, State},
+    extract::{Multipart, Query, State},
     response::IntoResponse,
     Json,
     http::HeaderMap,
@@ -16,6 +16,7 @@ use crate::{
         CreateSuperAdminRequest, UpdateAdminRequest, DeleteAdminRequest, ForgotPasswordRequest,
         ResendAdminInviteRequest, ChangeRoleRequest, ChangePasswordRequest,
     }},
+    services::upload_service::UploadService,
     utils::ResponseUtils,
     error::AppError,
     middleware::auth::AuthContext,
@@ -81,9 +82,49 @@ pub async fn resend_invitation(
 /// Endpoint to create a new user invitation
 pub async fn create_invitation(
     State(auth_service): State<Arc<AuthService>>,
-    Json(payload): Json<CreateInvitationRequest>,
+    Extension(upload_svc): Extension<Arc<UploadService>>,
+    mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
+    let mut data_str = String::new();
+    let mut pic_bytes: Option<Vec<u8>> = None;
+    let mut pic_content_type = String::from("image/jpeg");
+
+    while let Some(field) = multipart.next_field().await
+        .map_err(|e| AppError::Validation(format!("Multipart error: {}", e)))?
+    {
+        match field.name() {
+            Some("data") => {
+                data_str = field.text().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read data: {}", e)))?;
+            }
+            Some("profile_pic") => {
+                if let Some(ct) = field.content_type() { pic_content_type = ct.to_string(); }
+                pic_bytes = Some(field.bytes().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read file: {}", e)))?
+                    .to_vec());
+            }
+            _ => {}
+        }
+    }
+
+    if data_str.is_empty() {
+        return Err(AppError::Validation("Missing required field: data".to_string()));
+    }
+    let payload: CreateInvitationRequest = serde_json::from_str(&data_str)
+        .map_err(|e| AppError::Validation(format!("Invalid JSON in data field: {}", e)))?;
+
     let response = auth_service.create_invitation(payload).await?;
+
+    if let Some(bytes) = pic_bytes {
+        if !bytes.is_empty() {
+            if let Ok(uid) = Uuid::parse_str(&response.user_id) {
+                if let Ok(upload_result) = upload_svc.upload_profile_picture(uid, bytes, &pic_content_type).await {
+                    let _ = auth_service.save_profile_pic_url(uid, Some(upload_result.s3_url)).await;
+                }
+            }
+        }
+    }
+
     Ok(ResponseUtils::success(response))
 }
 

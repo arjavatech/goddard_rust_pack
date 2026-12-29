@@ -2302,6 +2302,10 @@ impl EnrollmentService {
 
         Ok(BulkSecondaryParentResponse { processed, row_errors: runtime_errors })
     }
+
+    pub async fn update_profile_pic_url(&self, user_id: uuid::Uuid, url: &str) -> ApiResult<()> {
+        self.enrollment_dao.update_user_profile_pic_url(user_id, url).await
+    }
 }
 
 fn split_name(full_name: &str) -> (String, String) {

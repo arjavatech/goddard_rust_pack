@@ -1786,7 +1786,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             "/uploads/profile-picture",
             post(upload_profile_picture).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
-        .with_state(upload_service)
+        .with_state(Arc::clone(&upload_service))
         // Drive APIs
         .route(
             "/drive/upload-url",
@@ -2033,6 +2033,7 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             delete(delete_label).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
         )
         .with_state(task_service)
+        .layer(axum::Extension(upload_service))
         .layer(axum_middleware::from_fn(request_id_middleware))
         .layer(axum_middleware::from_fn(add_cors_headers))
         .layer(axum::extract::DefaultBodyLimit::max(10 * 1024 * 1024)); // 10 MB

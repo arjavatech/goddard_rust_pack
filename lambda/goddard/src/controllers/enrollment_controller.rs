@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     middleware::auth::AuthContext,
     services::enrollment_service::EnrollmentService,
+    services::upload_service::UploadService,
     models::enrollment::{ParentInviteRequest, ResendConfirmationRequest, AddChildRequest, GetParentDetailsBySchoolRequest, GetEnrollmentChildrenRequest, GetClassWiseCountRequest, GetSchoolFormsRequest, GetClassBasedEnrollmentsRequest, UpdateChildStatusRequest},
     utils::ResponseUtils,
     error::AppError,
@@ -20,12 +21,48 @@ use serde_json::json;
 /// Create a parent invite for child enrollment (JWT protected - Admin/SuperAdmin)
 pub async fn create_parent_invite(
     Extension(_auth): Extension<AuthContext>,
+    Extension(upload_svc): Extension<Arc<UploadService>>,
     State(enrollment_service): State<Arc<EnrollmentService>>,
-    Json(payload): Json<ParentInviteRequest>,
+    mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
-    // JWT admin_only middleware will handle authentication and authorization
-    // The service will validate business logic and permissions
+    let mut data_str = String::new();
+    let mut pic_bytes: Option<Vec<u8>> = None;
+    let mut pic_content_type = String::from("image/jpeg");
+
+    while let Some(field) = multipart.next_field().await
+        .map_err(|e| AppError::Validation(format!("Multipart error: {}", e)))?
+    {
+        match field.name() {
+            Some("data") => {
+                data_str = field.text().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read data: {}", e)))?;
+            }
+            Some("profile_pic") => {
+                if let Some(ct) = field.content_type() { pic_content_type = ct.to_string(); }
+                pic_bytes = Some(field.bytes().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read file: {}", e)))?
+                    .to_vec());
+            }
+            _ => {}
+        }
+    }
+
+    if data_str.is_empty() {
+        return Err(AppError::Validation("Missing required field: data".to_string()));
+    }
+    let payload: ParentInviteRequest = serde_json::from_str(&data_str)
+        .map_err(|e| AppError::Validation(format!("Invalid JSON in data field: {}", e)))?;
+
     let response = enrollment_service.create_parent_invite(payload).await?;
+
+    if let Some(bytes) = pic_bytes {
+        if !bytes.is_empty() {
+            if let Ok(upload_result) = upload_svc.upload_profile_picture(response.parent_id, bytes, &pic_content_type).await {
+                let _ = enrollment_service.update_profile_pic_url(response.parent_id, &upload_result.s3_url).await;
+            }
+        }
+    }
+
     Ok(ResponseUtils::success(response))
 }
 

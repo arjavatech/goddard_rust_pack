@@ -1931,4 +1931,15 @@ impl EnrollmentDao {
             Ok(())
         }).await
     }
+
+    pub async fn update_user_profile_pic_url(&self, user_id: Uuid, url: &str) -> ApiResult<()> {
+        self.execute_with_connection(|client| async move {
+            client.execute(
+                "UPDATE users SET profile_pic_url = $1 WHERE id = $2",
+                &[&url, &user_id],
+            ).await
+            .map_err(|e| AppError::Database(format!("Failed to update profile pic url: {}", e)))?;
+            Ok(())
+        }).await
+    }
 }

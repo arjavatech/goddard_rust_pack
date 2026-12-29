@@ -1500,4 +1500,8 @@ impl EmployeeService {
     pub async fn get_school_members(&self, school_id: Uuid) -> ApiResult<Vec<SchoolMember>> {
         self.employee_dao.get_school_members(school_id).await
     }
+
+    pub async fn update_profile_pic_url(&self, user_id: Uuid, url: &str) -> ApiResult<()> {
+        self.auth_dao.update_profile_pic_url(user_id, Some(url)).await
+    }
 }

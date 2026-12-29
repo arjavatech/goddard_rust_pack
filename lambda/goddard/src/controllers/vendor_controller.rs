@@ -36,6 +36,7 @@ use crate::models::vendor::{
 };
 use crate::models::form_review_queue::FormReviewQueueQuery;
 use crate::services::vendor_service::VendorService;
+use crate::services::upload_service::UploadService;
 
 #[derive(Deserialize)]
 pub struct VendorSchoolQuery {
@@ -62,9 +63,47 @@ pub struct VendorMessageResponse {
 
 pub async fn invite_vendor(
     State(svc): State<Arc<VendorService>>,
-    Json(payload): Json<VendorInviteRequest>,
+    Extension(upload_svc): Extension<Arc<UploadService>>,
+    mut multipart: Multipart,
 ) -> Result<impl IntoResponse, AppError> {
+    let mut data_str = String::new();
+    let mut pic_bytes: Option<Vec<u8>> = None;
+    let mut pic_content_type = String::from("image/jpeg");
+
+    while let Some(field) = multipart.next_field().await
+        .map_err(|e| AppError::Validation(format!("Multipart error: {}", e)))?
+    {
+        match field.name() {
+            Some("data") => {
+                data_str = field.text().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read data: {}", e)))?;
+            }
+            Some("profile_pic") => {
+                if let Some(ct) = field.content_type() { pic_content_type = ct.to_string(); }
+                pic_bytes = Some(field.bytes().await
+                    .map_err(|e| AppError::Validation(format!("Failed to read file: {}", e)))?
+                    .to_vec());
+            }
+            _ => {}
+        }
+    }
+
+    if data_str.is_empty() {
+        return Err(AppError::Validation("Missing required field: data".to_string()));
+    }
+    let payload: VendorInviteRequest = serde_json::from_str(&data_str)
+        .map_err(|e| AppError::Validation(format!("Invalid JSON in data field: {}", e)))?;
+
     let resp = svc.invite_vendor(payload).await?;
+
+    if let Some(bytes) = pic_bytes {
+        if !bytes.is_empty() {
+            if let Ok(upload_result) = upload_svc.upload_profile_picture(resp.user_id, bytes, &pic_content_type).await {
+                let _ = svc.update_profile_pic_url(resp.user_id, &upload_result.s3_url).await;
+            }
+        }
+    }
+
     Ok((StatusCode::CREATED, Json(resp)))
 }
 

@@ -1,17 +1,19 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
+// Birthday last — rarely manually tagged; auto-generated from student profiles
 pub const SYSTEM_TAGS: &[(&str, &str)] = &[
     ("Meeting",      "#1a73e8"),
     ("Holiday",      "#d50000"),
-    ("Staff Leave",  "#f6bf26"),
-    ("Training",     "#8e24aa"),
     ("Field Trip",   "#0b8043"),
     ("Parent Event", "#e67c73"),
-    ("Birthday",     "#33b679"),
+    ("Staff Leave",  "#f6bf26"),
+    ("Training",     "#8e24aa"),
     ("Reminder",     "#039be5"),
     ("Other",        "#616161"),
+    ("Birthday",     "#33b679"),
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,9 +54,22 @@ pub struct SchoolActivity {
     pub end_time: Option<String>,
     pub is_all_day: bool,
     pub location: Option<String>,
+    pub meeting_url: Option<String>,
+    pub recurrence_group_id: Option<Uuid>,
+    pub recurrence_rule: Option<Value>,
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct RecurrenceRule {
+    pub r#type: String,          // "daily" | "weekly" | "monthly" | "yearly"
+    pub interval: Option<i32>,
+    pub days: Option<Vec<String>>, // ["MON", "TUE", ...] for weekly
+    pub end_type: Option<String>,  // "never" | "date" | "count"
+    pub end_date: Option<NaiveDate>,
+    pub count: Option<i32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -69,6 +84,8 @@ pub struct CreateActivityRequest {
     pub end_time: Option<String>,
     pub is_all_day: Option<bool>,
     pub location: Option<String>,
+    pub meeting_url: Option<String>,
+    pub recurrence_rule: Option<RecurrenceRule>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +99,7 @@ pub struct UpdateActivityRequest {
     pub end_time: Option<String>,
     pub is_all_day: Option<bool>,
     pub location: Option<String>,
+    pub meeting_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

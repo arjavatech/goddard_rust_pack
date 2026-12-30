@@ -71,17 +71,21 @@ pub async fn update_activity(
     State(svc): State<Arc<SchoolActivityService>>,
     Extension(auth): Extension<AuthContext>,
     Path(id): Path<Uuid>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
     Json(body): Json<UpdateActivityRequest>,
 ) -> Result<impl IntoResponse, AppError> {
-    Ok(Json(svc.update_activity(&auth, id, body).await?))
+    let scope = params.get("scope").map(|s| s.as_str()).unwrap_or("this");
+    Ok(Json(svc.update_activity(&auth, id, body, scope).await?))
 }
 
 pub async fn delete_activity(
     State(svc): State<Arc<SchoolActivityService>>,
     Extension(auth): Extension<AuthContext>,
     Path(id): Path<Uuid>,
+    Query(params): Query<std::collections::HashMap<String, String>>,
 ) -> Result<impl IntoResponse, AppError> {
-    svc.delete_activity(&auth, id).await?;
+    let scope = params.get("scope").map(|s| s.as_str()).unwrap_or("this");
+    svc.delete_activity(&auth, id, scope).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

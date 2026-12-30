@@ -83,7 +83,7 @@ impl TaskService {
     }
 
     fn task_base_url() -> String {
-        std::env::var("ADMIN_DASHBOARD_URL")
+        std::env::var("FRONTEND_URL")
             .unwrap_or_else(|_| "https://goddardschool.org".to_string())
     }
 

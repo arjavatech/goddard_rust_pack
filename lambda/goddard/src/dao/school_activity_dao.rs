@@ -151,15 +151,14 @@ impl SchoolActivityDao {
             for date in &dates {
                 let row = txn.query_one(
                     "INSERT INTO school_activities \
-                     (school_id, tag_id, title, description, start_date, end_date, \
-                      start_time, end_time, is_all_day, location, meeting_url, \
+                     (school_id, tag_id, title, description, start_date, \
+                      is_all_day, location, meeting_url, \
                       recurrence_group_id, recurrence_rule, created_by) \
-                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) \
+                     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) \
                      RETURNING id",
                     &[
                         &req.school_id, &req.tag_id, &req.title, &req.description,
-                        date, &Option::<NaiveDate>::None,
-                        &req.start_time, &req.end_time,
+                        date,
                         &is_all_day, &req.location, &req.meeting_url,
                         &group, &rule_json,
                         &created_by,
@@ -185,13 +184,12 @@ impl SchoolActivityDao {
             .query_one(
                 "INSERT INTO school_activities \
                  (school_id, tag_id, title, description, start_date, end_date, \
-                  start_time, end_time, is_all_day, location, meeting_url, created_by) \
-                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) \
+                  is_all_day, location, meeting_url, created_by) \
+                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) \
                  RETURNING id",
                 &[
                     &req.school_id, &req.tag_id, &req.title, &req.description,
                     &start, &req.end_date,
-                    &req.start_time, &req.end_time,
                     &is_all_day, &req.location, &req.meeting_url, &created_by,
                 ],
             )
@@ -267,20 +265,17 @@ impl SchoolActivityDao {
                         tag_id      = COALESCE($1, sa.tag_id), \
                         title       = COALESCE($2, sa.title), \
                         description = COALESCE($3, sa.description), \
-                        start_time  = COALESCE($4::time, sa.start_time), \
-                        end_time    = COALESCE($5::time, sa.end_time), \
-                        is_all_day  = COALESCE($6, sa.is_all_day), \
-                        location    = COALESCE($7, sa.location), \
-                        meeting_url = $8, \
+                        is_all_day  = COALESCE($4, sa.is_all_day), \
+                        location    = COALESCE($5, sa.location), \
+                        meeting_url = $6, \
                         updated_at  = NOW() \
-                     WHERE sa.school_id = $10 \
+                     WHERE sa.school_id = $8 \
                        AND sa.recurrence_group_id = ( \
                            SELECT recurrence_group_id FROM school_activities \
-                           WHERE id = $9 AND school_id = $10 AND recurrence_group_id IS NOT NULL \
+                           WHERE id = $7 AND school_id = $8 AND recurrence_group_id IS NOT NULL \
                        )",
                     &[
                         &req.tag_id, &req.title, &req.description,
-                        &req.start_time, &req.end_time,
                         &req.is_all_day, &req.location, &req.meeting_url,
                         &id, &school_id,
                     ],
@@ -296,17 +291,14 @@ impl SchoolActivityDao {
                         description = COALESCE($3, description), \
                         start_date  = COALESCE($4, start_date), \
                         end_date    = COALESCE($5, end_date), \
-                        start_time  = COALESCE($6::time, start_time), \
-                        end_time    = COALESCE($7::time, end_time), \
-                        is_all_day  = COALESCE($8, is_all_day), \
-                        location    = COALESCE($9, location), \
-                        meeting_url = $10, \
+                        is_all_day  = COALESCE($6, is_all_day), \
+                        location    = COALESCE($7, location), \
+                        meeting_url = $8, \
                         updated_at  = NOW() \
-                     WHERE id = $11 AND school_id = $12",
+                     WHERE id = $9 AND school_id = $10",
                     &[
                         &req.tag_id, &req.title, &req.description,
                         &req.start_date, &req.end_date,
-                        &req.start_time, &req.end_time,
                         &req.is_all_day, &req.location, &req.meeting_url,
                         &id, &school_id,
                     ],

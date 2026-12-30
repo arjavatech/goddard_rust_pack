@@ -87,6 +87,19 @@ impl TaskService {
             .unwrap_or_else(|_| "https://goddardschool.org".to_string())
     }
 
+    async fn project_url(&self, school_id: Uuid, project_id: Uuid, role: &str) -> String {
+        let base = Self::task_base_url();
+        let subdomain = self.school_dao.get_school_by_id(&school_id).await
+            .ok().flatten()
+            .map(|s| s.subdomain)
+            .unwrap_or_default();
+        let path = match role.to_lowercase().as_str() {
+            "teacher" => format!("{}/teacher/my-tasks/{}", subdomain, project_id),
+            "vendor"  => format!("{}/vendor/my-tasks/{}", subdomain, project_id),
+            _         => format!("{}/admin/tasks/{}", subdomain, project_id),
+        };
+        format!("{}/{}", base, path)
+    }
 
     // ── Projects ─────────────────────────────────────────────────────────────
 
@@ -165,23 +178,21 @@ impl TaskService {
         let level = req.access_level.as_deref().unwrap_or("member");
         let member = self.dao.add_member(project_id, req.user_id, level, auth.user_id).await?;
 
-        // In-app notification
-        self.notifications.notify_user(req.user_id, CreateNotification {
-            school_id,
-            notification_type: notification_type::TASK_ADDED_TO_PROJECT.to_string(),
-            title: "Added to a project".to_string(),
-            body: format!("You have been added to a task project"),
-            action_url: Some(format!("{}/tasks", Self::task_base_url())),
-            related_entity_id: Some(project_id),
-            related_entity_type: Some("task_project".to_string()),
-        }).await;
-
-        // Email notification
+        // In-app + email notification (fetch user to determine correct role-based URL)
         if let (Ok(new_user), Ok(inviter)) = (
             self.auth_dao.get_user_by_id(req.user_id).await,
             self.auth_dao.get_user_by_id(auth.user_id).await,
         ) {
-            let project_url = format!("{}/tasks/{}", Self::task_base_url(), project_id);
+            let project_url = self.project_url(school_id, project_id, &new_user.role).await;
+            self.notifications.notify_user(req.user_id, CreateNotification {
+                school_id,
+                notification_type: notification_type::TASK_ADDED_TO_PROJECT.to_string(),
+                title: "Added to a project".to_string(),
+                body: format!("You have been added to a task project"),
+                action_url: Some(project_url.clone()),
+                related_entity_id: Some(project_id),
+                related_entity_type: Some("task_project".to_string()),
+            }).await;
             let inviter_name = format!("{} {}", inviter.first_name, inviter.last_name);
             let new_user_name = format!("{} {}", new_user.first_name, new_user.last_name);
             if let Some(proj) = self.dao.get_project(project_id, auth.user_id, true).await.ok().flatten() {
@@ -252,7 +263,7 @@ impl TaskService {
             self.auth_dao.get_user_by_id(auth.user_id).await,
             self.dao.get_project(task.project_id, auth.user_id, true).await,
         ) {
-            let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task.id);
+            let task_url = self.project_url(school_id, task.project_id, &creator.role).await;
             let creator_name = format!("{} {}", creator.first_name, creator.last_name);
             let due_str = task.due_date.map(|d| d.format("%B %d, %Y").to_string());
             self.email.send_task_created_email(
@@ -542,7 +553,7 @@ impl TaskService {
                 notification_type: notification_type::TASK_COMMENT.to_string(),
                 title: format!("New comment on TSK-{:03}", task.task_number),
                 body: format!("{}: {}", commenter_name, truncate(&req.content, 80)),
-                action_url: Some(format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id)),
+                action_url: Some(self.project_url(school_id, task.project_id, "admin").await),
                 related_entity_id: Some(task_id),
                 related_entity_type: Some("task".to_string()),
             }).await;
@@ -563,10 +574,10 @@ impl TaskService {
                 self.auth_dao.get_user_by_id(auth.user_id).await,
                 self.dao.get_project(task.project_id, auth.user_id, true).await,
             ) {
-                let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id);
                 let commenter_name_full = format!("{} {}", commenter_user.first_name, commenter_user.last_name);
                 for recipient_id in email_targets {
                     if let Ok(recipient) = self.auth_dao.get_user_by_id(recipient_id).await {
+                        let task_url = self.project_url(school_id, task.project_id, &recipient.role).await;
                         let recipient_name = format!("{} {}", recipient.first_name, recipient.last_name);
                         self.email.send_task_comment_email(
                             &recipient.email,
@@ -656,7 +667,7 @@ impl TaskService {
                 notification_type: "task_watcher_added".to_string(),
                 title: format!("Watching TSK-{:03}", task.task_number),
                 body: format!("You are now watching: {}", task.title),
-                action_url: Some(format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task_id)),
+                action_url: Some(self.project_url(school_id, task.project_id, "admin").await),
                 related_entity_id: Some(task_id),
                 related_entity_type: Some("task".to_string()),
             }).await;
@@ -719,23 +730,22 @@ impl TaskService {
         task: &TaskItem,
         actor_id: Uuid,
     ) {
-        self.notifications.notify_user(assignee_id, CreateNotification {
-            school_id,
-            notification_type: notification_type::TASK_ASSIGNED.to_string(),
-            title: "Task assigned to you".to_string(),
-            body: format!("TSK-{:03} — {}", task.task_number, task.title),
-            action_url: Some(format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task.id)),
-            related_entity_id: Some(task.id),
-            related_entity_type: Some("task".to_string()),
-        }).await;
-
-        // Email notification (non-fatal)
+        // Email + in-app notification (fetch assignee for role-based URL)
         if let (Ok(assignee), Ok(actor)) = (
             self.auth_dao.get_user_by_id(assignee_id).await,
             self.auth_dao.get_user_by_id(actor_id).await,
         ) {
+            let task_url = self.project_url(school_id, task.project_id, &assignee.role).await;
+            self.notifications.notify_user(assignee_id, CreateNotification {
+                school_id,
+                notification_type: notification_type::TASK_ASSIGNED.to_string(),
+                title: "Task assigned to you".to_string(),
+                body: format!("TSK-{:03} — {}", task.task_number, task.title),
+                action_url: Some(task_url.clone()),
+                related_entity_id: Some(task.id),
+                related_entity_type: Some("task".to_string()),
+            }).await;
             if let Ok(Some(proj)) = self.dao.get_project(task.project_id, actor_id, true).await {
-                let task_url = format!("{}/tasks/{}/{}", Self::task_base_url(), task.project_id, task.id);
                 let actor_name = format!("{} {}", actor.first_name, actor.last_name);
                 let assignee_name = format!("{} {}", assignee.first_name, assignee.last_name);
                 let due_str = task.due_date.map(|d| d.format("%B %d, %Y").to_string());

@@ -64,6 +64,12 @@ impl SchoolActivityService {
 
     pub async fn delete_tag(&self, auth: &AuthContext, tag_id: Uuid) -> ApiResult<()> {
         Self::require_admin(auth)?;
+        let count = self.dao.count_activities_by_tag(tag_id, auth.school_id).await?;
+        if count > 0 {
+            return Err(AppError::Validation(
+                "This category is in use and cannot be deleted".into(),
+            ));
+        }
         self.dao.delete_tag(tag_id, auth.school_id).await?;
         Ok(())
     }

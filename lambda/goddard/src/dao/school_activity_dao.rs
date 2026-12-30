@@ -116,6 +116,18 @@ impl SchoolActivityDao {
         Ok(n > 0)
     }
 
+    pub async fn count_activities_by_tag(&self, tag_id: Uuid, school_id: Uuid) -> ApiResult<i64> {
+        let client = self.conn().await?;
+        let row = client
+            .query_one(
+                "SELECT COUNT(*) FROM school_activities WHERE tag_id = $1 AND school_id = $2",
+                &[&tag_id, &school_id],
+            )
+            .await
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        Ok(row.get(0))
+    }
+
     fn row_to_tag(row: &tokio_postgres::Row) -> SchoolActivityTag {
         SchoolActivityTag {
             id:        row.get("id"),

@@ -362,13 +362,15 @@ impl TaskService {
                 Some("title"), Some(&existing.title), Some(t), None).await.ok();
         }}
         if let Some(new_assignee) = req.assigned_to {
-            if Some(new_assignee) != existing.assigned_to {
+            if new_assignee != existing.assigned_to {
                 self.dao.log_activity(task_id, auth.user_id, "assigned",
                     Some("assigned_to"),
                     existing.assigned_to_name.as_deref(),
                     updated.assigned_to_name.as_deref(), None).await.ok();
-                if new_assignee != auth.user_id {
-                    self.notify_task_assignment(school_id, new_assignee, &updated, auth.user_id).await;
+                if let Some(assignee_id) = new_assignee {
+                    if assignee_id != auth.user_id {
+                        self.notify_task_assignment(school_id, assignee_id, &updated, auth.user_id).await;
+                    }
                 }
             }
         }

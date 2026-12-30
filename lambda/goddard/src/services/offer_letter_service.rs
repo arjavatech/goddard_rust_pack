@@ -107,6 +107,8 @@ impl OfferLetterService {
         employee_id: Uuid,
         school_id: Uuid,
         req: UpdateOfferLetterRequest,
+        pic_bytes: Option<Vec<u8>>,
+        pic_content_type: String,
     ) -> ApiResult<OfferLetter> {
         self.ensure_feature_enabled(school_id).await?;
 
@@ -141,6 +143,15 @@ impl OfferLetterService {
                 last_name: None,
             };
             let _ = self.employee_dao.update_employee(employee_id, school_id, &emp_req).await;
+        }
+
+        // Upload profile photo if provided
+        if let Some(bytes) = pic_bytes {
+            if !bytes.is_empty() {
+                if let Ok(upload_result) = self.upload_service.upload_profile_picture(employee_id, bytes, &pic_content_type).await {
+                    let _ = self.auth_dao.update_profile_pic_url(employee_id, Some(&upload_result.s3_url)).await;
+                }
+            }
         }
 
         Ok(updated)

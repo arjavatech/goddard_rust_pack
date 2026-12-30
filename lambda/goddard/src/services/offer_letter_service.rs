@@ -148,13 +148,17 @@ impl OfferLetterService {
         // Upload profile photo if provided
         if let Some(bytes) = pic_bytes {
             if !bytes.is_empty() {
-                if let Ok(upload_result) = self.upload_service
-                    .upload_profile_picture(employee_id, bytes, &pic_content_type).await
-                {
-                    let _ = self.auth_dao.update_profile_pic_url(employee_id, Some(&upload_result.s3_url)).await;
-                    // Re-fetch so the response reflects the updated profile_pic_url from the users JOIN
-                    if let Ok(Some(refreshed)) = self.offer_letter_dao.get_by_employee_id(employee_id, school_id).await {
-                        return Ok(refreshed);
+                // Must use user_id (not employee_id) — upload_profile_picture and
+                // update_profile_pic_url both operate on the users table keyed by user UUID
+                if let Ok(Some(emp)) = self.employee_dao.get_employee_by_id(employee_id, school_id).await {
+                    if let Ok(upload_result) = self.upload_service
+                        .upload_profile_picture(emp.user_id, bytes, &pic_content_type).await
+                    {
+                        let _ = self.auth_dao.update_profile_pic_url(emp.user_id, Some(&upload_result.s3_url)).await;
+                        // Re-fetch so the response reflects the updated profile_pic_url from the users JOIN
+                        if let Ok(Some(refreshed)) = self.offer_letter_dao.get_by_employee_id(employee_id, school_id).await {
+                            return Ok(refreshed);
+                        }
                     }
                 }
             }

@@ -95,7 +95,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT * FROM offer_letters WHERE employee_id = $1 AND school_id = $2 AND is_current = TRUE",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol LEFT JOIN users u ON u.email = ol.email WHERE ol.employee_id = $1 AND ol.school_id = $2 AND ol.is_current = TRUE",
             &[&employee_id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter: {}", e)))?;
 
@@ -107,9 +107,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT ol.* FROM offer_letters ol
-             JOIN employees e ON ol.employee_id = e.id
-             WHERE e.user_id = $1 AND ol.school_id = $2 AND ol.is_current = TRUE",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol JOIN employees e ON ol.employee_id = e.id LEFT JOIN users u ON u.email = ol.email WHERE e.user_id = $1 AND ol.school_id = $2 AND ol.is_current = TRUE",
             &[&user_id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter by user: {}", e)))?;
 
@@ -121,7 +119,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT * FROM offer_letters WHERE id = $1 AND school_id = $2",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol LEFT JOIN users u ON u.email = ol.email WHERE ol.id = $1 AND ol.school_id = $2",
             &[&id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter: {}", e)))?;
 
@@ -133,7 +131,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_opt(
-            "SELECT * FROM offer_letters WHERE id = $1",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol LEFT JOIN users u ON u.email = ol.email WHERE ol.id = $1",
             &[&id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter: {}", e)))?;
 
@@ -154,15 +152,18 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let row = client.query_one(
-            "UPDATE offer_letters
-             SET first_name = COALESCE($3, first_name),
-                 last_name = COALESCE($4, last_name),
-                 phone = COALESCE($5, phone),
-                 fillout_form_id = COALESCE($6, fillout_form_id),
-                 custom_fields = COALESCE($7, custom_fields),
-                 updated_at = NOW()
-             WHERE employee_id = $1 AND school_id = $2 AND is_current = TRUE
-             RETURNING *",
+            "WITH upd AS (
+               UPDATE offer_letters
+               SET first_name = COALESCE($3, first_name),
+                   last_name = COALESCE($4, last_name),
+                   phone = COALESCE($5, phone),
+                   fillout_form_id = COALESCE($6, fillout_form_id),
+                   custom_fields = COALESCE($7, custom_fields),
+                   updated_at = NOW()
+               WHERE employee_id = $1 AND school_id = $2 AND is_current = TRUE
+               RETURNING *
+             )
+             SELECT upd.*, u.profile_pic_url FROM upd LEFT JOIN users u ON u.email = upd.email",
             &[&employee_id, &school_id, &first_name, &last_name, &phone,
               &fillout_form_id, &custom_fields],
         ).await.map_err(|e| AppError::Database(format!("Failed to update offer letter: {}", e)))?;
@@ -303,7 +304,7 @@ impl OfferLetterDao {
             .map_err(|e| AppError::Database(format!("Failed to get connection: {}", e)))?;
 
         let rows = client.query(
-            "SELECT * FROM offer_letters WHERE employee_id = $1 AND school_id = $2 ORDER BY created_at DESC",
+            "SELECT ol.*, u.profile_pic_url FROM offer_letters ol LEFT JOIN users u ON u.email = ol.email WHERE ol.employee_id = $1 AND ol.school_id = $2 ORDER BY ol.created_at DESC",
             &[&employee_id, &school_id],
         ).await.map_err(|e| AppError::Database(format!("Failed to fetch offer letter history: {}", e)))?;
 

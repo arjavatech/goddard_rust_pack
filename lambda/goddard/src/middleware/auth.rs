@@ -611,6 +611,56 @@ pub async fn jwt_or_api_key_admin_only(
     api_key_fallback(headers, request, next).await
 }
 
+/// Admin-or-Teacher middleware — allows Admin, SuperAdmin, and Teacher
+pub async fn jwt_or_api_key_admin_or_teacher(
+    headers: HeaderMap,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, Response> {
+    let auth_header = headers
+        .get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok());
+
+    if let Some(auth_header) = auth_header {
+        if auth_header.starts_with("Bearer ") {
+            let token = &auth_header[7..];
+
+            let auth_context_opt = if let Ok(claims) = try_decode_custom_jwt(token) {
+                Some(AuthContext {
+                    user_id: claims.user_id,
+                    school_id: claims.school_id,
+                    role: claims.role,
+                    email: claims.email,
+                })
+            } else {
+                verify_jwt_with_supabase(token).await.ok()
+            };
+
+            if let Some(auth_context) = auth_context_opt {
+                match auth_context.role {
+                    UserRole::Admin | UserRole::SuperAdmin | UserRole::Teacher => {
+                        request.extensions_mut().insert(auth_context);
+                        return Ok(next.run(request).await);
+                    }
+                    _ => {
+                        let error_response = ErrorResponse {
+                            success: false,
+                            message: "Access forbidden. Admin or Teacher role required.".to_string(),
+                            timestamp: chrono::Utc::now().to_rfc3339(),
+                        };
+                        return Err((
+                            axum::http::StatusCode::FORBIDDEN,
+                            Json(error_response),
+                        ).into_response());
+                    }
+                }
+            }
+        }
+    }
+
+    api_key_fallback(headers, request, next).await
+}
+
 /// SuperAdmin-only middleware - allows ONLY SuperAdmin role
 /// For endpoints that should be restricted to SuperAdmin only
 pub async fn jwt_or_api_key_superadmin_only(

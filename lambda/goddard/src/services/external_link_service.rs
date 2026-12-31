@@ -21,8 +21,8 @@ impl ExternalLinkService {
 
     fn require_admin(auth: &AuthContext) -> ApiResult<()> {
         match auth.role {
-            UserRole::Admin | UserRole::SuperAdmin => Ok(()),
-            _ => Err(AppError::Authorization("Only admins can manage external links".into())),
+            UserRole::Admin | UserRole::SuperAdmin | UserRole::Teacher => Ok(()),
+            _ => Err(AppError::Authorization("Not authorized to manage external links".into())),
         }
     }
 

@@ -212,8 +212,8 @@ use dao::{
     TaskDao, VendorDao, SchoolActivityDao,
 };
 use middleware::auth::{
-    api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_middleware,
-    jwt_or_api_key_superadmin_or_owner,
+    api_key_middleware, jwt_or_api_key_admin_only, jwt_or_api_key_admin_or_teacher,
+    jwt_or_api_key_middleware, jwt_or_api_key_superadmin_or_owner,
 };
 use middleware::{cors::add_cors_headers, request_id::request_id_middleware};
 use services::{
@@ -2119,15 +2119,15 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         )
         .route(
             "/external-link-categories",
-            post(create_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            post(create_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .route(
             "/external-link-categories/:id",
-            delete(delete_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            delete(delete_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .route(
             "/external-link-categories/reorder",
-            patch(reorder_ext_link_categories).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            patch(reorder_ext_link_categories).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .route(
             "/external-links",
@@ -2135,15 +2135,15 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
         )
         .route(
             "/external-links",
-            post(create_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            post(create_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .route(
             "/external-links/:id",
-            delete(delete_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            delete(delete_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .route(
             "/external-links/reorder",
-            patch(reorder_ext_links).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+            patch(reorder_ext_links).layer(axum_middleware::from_fn(jwt_or_api_key_admin_or_teacher)),
         )
         .with_state(external_link_service)
         .layer(axum::Extension(upload_service))

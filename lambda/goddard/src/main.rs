@@ -24,6 +24,16 @@ use controllers::{
         list_activities, create_activity, update_activity, delete_activity,
         list_calendar_tasks, create_calendar_task, update_calendar_task, delete_calendar_task,
     },
+    external_link_controller::{
+        list_categories as list_ext_link_categories,
+        create_category as create_ext_link_category,
+        delete_category as delete_ext_link_category,
+        reorder_categories as reorder_ext_link_categories,
+        list_links as list_ext_links,
+        create_link as create_ext_link,
+        delete_link as delete_ext_link,
+        reorder_links as reorder_ext_links,
+    },
     task_controller::{
         add_comment, add_member, add_watcher, create_label, create_project, create_task,
         delete_attachment, delete_comment, delete_label, delete_project, delete_task, edit_comment,
@@ -455,6 +465,10 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
 
     let school_activity_service = Arc::new(SchoolActivityService::new(
         SchoolActivityDao::new(pool.clone()),
+    ));
+
+    let external_link_service = Arc::new(services::ExternalLinkService::new(
+        dao::ExternalLinkDao::new(pool.clone()),
     ));
 
     let task_service = Arc::new(TaskService::new(
@@ -2098,6 +2112,40 @@ async fn create_app() -> Result<Router, Box<dyn std::error::Error>> {
             delete(delete_calendar_task).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
         )
         .with_state(school_activity_service)
+        // External Link APIs
+        .route(
+            "/external-link-categories",
+            get(list_ext_link_categories).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/external-link-categories",
+            post(create_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/external-link-categories/:id",
+            delete(delete_ext_link_category).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/external-link-categories/reorder",
+            patch(reorder_ext_link_categories).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/external-links",
+            get(list_ext_links).layer(axum_middleware::from_fn(jwt_or_api_key_middleware)),
+        )
+        .route(
+            "/external-links",
+            post(create_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/external-links/:id",
+            delete(delete_ext_link).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .route(
+            "/external-links/reorder",
+            patch(reorder_ext_links).layer(axum_middleware::from_fn(jwt_or_api_key_admin_only)),
+        )
+        .with_state(external_link_service)
         .layer(axum::Extension(upload_service))
         .layer(axum_middleware::from_fn(request_id_middleware))
         .layer(axum_middleware::from_fn(add_cors_headers))

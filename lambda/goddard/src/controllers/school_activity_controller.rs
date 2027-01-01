@@ -54,9 +54,10 @@ pub async fn delete_tag(
 
 pub async fn list_activities(
     State(svc): State<Arc<SchoolActivityService>>,
+    Extension(auth): Extension<AuthContext>,
     Query(query): Query<ActivityQuery>,
 ) -> Result<impl IntoResponse, AppError> {
-    Ok(Json(svc.list_activities(query).await?))
+    Ok(Json(svc.list_activities(&auth, query).await?))
 }
 
 pub async fn create_activity(

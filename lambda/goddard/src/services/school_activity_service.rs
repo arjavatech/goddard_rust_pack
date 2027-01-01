@@ -76,9 +76,17 @@ impl SchoolActivityService {
 
     // ── Activities ───────────────────────────────────────────────────────────
 
-    pub async fn list_activities(&self, query: ActivityQuery) -> ApiResult<Vec<SchoolActivity>> {
+    pub async fn list_activities(&self, auth: &AuthContext, query: ActivityQuery) -> ApiResult<Vec<SchoolActivity>> {
+        let is_admin = Self::is_admin_or_superadmin(auth);
+        let role_str = match auth.role {
+            UserRole::Parent     => "parent",
+            UserRole::Teacher    => "teacher",
+            UserRole::Vendor     => "vendor",
+            UserRole::Admin      => "admin",
+            UserRole::SuperAdmin => "super_admin",
+        };
         self.dao
-            .list_activities(query.school_id, query.start_date, query.end_date)
+            .list_activities(query.school_id, query.start_date, query.end_date, is_admin, role_str)
             .await
     }
 

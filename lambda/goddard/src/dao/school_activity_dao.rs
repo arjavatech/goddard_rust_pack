@@ -56,7 +56,7 @@ impl SchoolActivityDao {
 
         let rows = client
             .query(
-                "SELECT id, school_id, name, color, is_system, created_at \
+                "SELECT id, school_id, name, color, is_system, visible_to, created_at \
                  FROM school_activity_tags WHERE school_id = $1 ORDER BY is_system DESC, name ASC",
                 &[&school_id],
             )
@@ -74,10 +74,10 @@ impl SchoolActivityDao {
         let client = self.conn().await?;
         let row = client
             .query_one(
-                "INSERT INTO school_activity_tags (school_id, name, color, is_system, created_by) \
-                 VALUES ($1, $2, $3, FALSE, $4) \
-                 RETURNING id, school_id, name, color, is_system, created_at",
-                &[&req.school_id, &req.name, &req.color, &created_by],
+                "INSERT INTO school_activity_tags (school_id, name, color, is_system, created_by, visible_to) \
+                 VALUES ($1, $2, $3, FALSE, $4, $5) \
+                 RETURNING id, school_id, name, color, is_system, visible_to, created_at",
+                &[&req.school_id, &req.name, &req.color, &created_by, &req.visible_to],
             )
             .await
             .map_err(|e| AppError::Database(e.to_string()))?;
@@ -94,10 +94,12 @@ impl SchoolActivityDao {
         let row = client
             .query_one(
                 "UPDATE school_activity_tags \
-                 SET name = COALESCE($1, name), color = COALESCE($2, color) \
-                 WHERE id = $3 AND school_id = $4 AND is_system = FALSE \
-                 RETURNING id, school_id, name, color, is_system, created_at",
-                &[&req.name, &req.color, &tag_id, &school_id],
+                 SET name       = CASE WHEN is_system THEN name ELSE COALESCE($1, name) END, \
+                     color      = CASE WHEN is_system THEN color ELSE COALESCE($2, color) END, \
+                     visible_to = COALESCE($3, visible_to) \
+                 WHERE id = $4 AND school_id = $5 \
+                 RETURNING id, school_id, name, color, is_system, visible_to, created_at",
+                &[&req.name, &req.color, &req.visible_to, &tag_id, &school_id],
             )
             .await
             .map_err(|e| AppError::Database(e.to_string()))?;
@@ -130,11 +132,12 @@ impl SchoolActivityDao {
 
     fn row_to_tag(row: &tokio_postgres::Row) -> SchoolActivityTag {
         SchoolActivityTag {
-            id:        row.get("id"),
-            school_id: row.get("school_id"),
-            name:      row.get("name"),
-            color:     row.get("color"),
-            is_system: row.get("is_system"),
+            id:         row.get("id"),
+            school_id:  row.get("school_id"),
+            name:       row.get("name"),
+            color:      row.get("color"),
+            is_system:  row.get("is_system"),
+            visible_to: row.get("visible_to"),
             created_at: row.get("created_at"),
         }
     }
@@ -217,8 +220,11 @@ impl SchoolActivityDao {
         school_id: Uuid,
         start_date: Option<NaiveDate>,
         end_date: Option<NaiveDate>,
+        is_admin: bool,
+        role_str: &str,
     ) -> ApiResult<Vec<SchoolActivity>> {
         let client = self.conn().await?;
+        let role_str_s = role_str.to_string();
         let rows = client
             .query(
                 "SELECT a.id, a.school_id, a.tag_id, t.name AS tag_name, t.color AS tag_color, \
@@ -230,10 +236,11 @@ impl SchoolActivityDao {
                  FROM school_activities a \
                  LEFT JOIN school_activity_tags t ON t.id = a.tag_id \
                  WHERE a.school_id = $1 \
+                   AND ($4::bool OR (t.id IS NOT NULL AND t.visible_to @> ARRAY[$5::text])) \
                    AND ($2::date IS NULL OR a.start_date >= $2) \
                    AND ($3::date IS NULL OR a.start_date <= $3) \
                  ORDER BY a.start_date ASC, a.start_time ASC NULLS LAST",
-                &[&school_id, &start_date, &end_date],
+                &[&school_id, &start_date, &end_date, &is_admin, &role_str_s],
             )
             .await
             .map_err(|e| AppError::Database(e.to_string()))?;

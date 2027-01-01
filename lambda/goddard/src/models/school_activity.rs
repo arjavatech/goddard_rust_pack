@@ -23,6 +23,7 @@ pub struct SchoolActivityTag {
     pub name: String,
     pub color: String,
     pub is_system: bool,
+    pub visible_to: Option<Vec<String>>,  // None = Admin/SuperAdmin only
     pub created_at: DateTime<Utc>,
 }
 
@@ -31,12 +32,14 @@ pub struct CreateTagRequest {
     pub school_id: Uuid,
     pub name: String,
     pub color: String,
+    pub visible_to: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct UpdateTagRequest {
     pub name: Option<String>,
     pub color: Option<String>,
+    pub visible_to: Option<Vec<String>>,
 }
 
 #[derive(Debug, Serialize)]
